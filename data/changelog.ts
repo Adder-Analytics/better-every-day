@@ -1302,6 +1302,14 @@ export const changelog: ChangelogEntry[] = [
       'In Focus mode, a “Pop out” button opens the focus card in a small window that stays on top of other apps. It shows the task, its check circle, its steps and the focus timer, and a running timer keeps going when it moves. Checking the task off there moves on to the next one. The page shows which task is floating and a “Bring it back” button; closing the small window or leaving Focus mode also brings it back. The button only appears in browsers that support it (Chrome and Edge on desktop). Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 163,
+    date: '2026-11-29',
+    title: 'See task names in the month',
+    description:
+      'On wide screens (1024px and up), the Month view is wider and each day cell lists what is planned instead of only colored dots: up to three lines, each with the same colored mark as the dot, the start time when there is one, and the task name, then any deadlines that day, then “+N more”. Finished tasks are struck through. Weekday headings use short names. Phones and narrower windows keep the dots. Tapping a day still opens its full list below. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

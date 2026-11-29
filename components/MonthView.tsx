@@ -22,6 +22,7 @@ import {
   formatTimesPerWeek,
   formatAfterDone,
   formatDue,
+  WEEKDAY_ABBR,
   PLANNER_VERSION,
 } from '@/lib/planner'
 import { useHour12 } from '@/lib/timeformat'
@@ -108,6 +109,55 @@ function dotClass(it: DayTask): string {
 }
 
 const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+
+// How many named lines a wide-screen day cell shows before "+N more".
+const CELL_LINES = 3
+
+// The wide-screen contents of a day cell: each planned task as a single
+// truncated line — a colored mark (same colors as the dots), its start time
+// when it has one, and its title — then any deadlines that land on the day,
+// then "+N more" for whatever doesn't fit. The full list is in the panel below.
+function CellLines({ items, due, hour12, faded }: { items: DayTask[]; due: Task[]; hour12: boolean; faded: boolean }) {
+  const lines: { key: string; mark: string; time?: string; title: string; done: boolean; deadline?: boolean }[] = [
+    ...items.map(it => ({
+      key: it.task.id,
+      mark: dotClass(it),
+      time: it.task.timeMin != null && !it.done ? formatTime(it.task.timeMin, hour12) : undefined,
+      title: stripTags(it.task.text) || it.task.text,
+      done: it.done,
+    })),
+    ...due.map(t => ({ key: `due-${t.id}`, mark: '', title: stripTags(t.text) || t.text, done: false, deadline: true })),
+  ]
+  // When everything won't fit, the last line becomes the count instead.
+  const shown = lines.length > CELL_LINES ? lines.slice(0, CELL_LINES - 1) : lines
+  const rest = lines.length - shown.length
+  return (
+    <span className={`hidden w-full min-w-0 flex-col gap-0.5 text-left lg:flex ${faded ? 'opacity-40' : ''}`} aria-hidden="true">
+      {shown.map(l => (
+        <span key={l.key} className="flex min-w-0 items-center gap-1 text-[11px] leading-4">
+          {l.deadline ? (
+            <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full ring-1 ring-rose-400 dark:ring-rose-500" />
+          ) : (
+            <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${l.mark}`} />
+          )}
+          {l.time && <span className="flex-shrink-0 tabular-nums text-zinc-400 dark:text-zinc-500">{l.time.replace(/\s?(AM|PM)$/, m => m.trim().toLowerCase().slice(0, 1))}</span>}
+          <span
+            className={`min-w-0 truncate ${
+              l.done
+                ? 'text-zinc-400 line-through dark:text-zinc-600'
+                : l.deadline
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            {l.title}
+          </span>
+        </span>
+      ))}
+      {rest > 0 && <span className="pl-2.5 text-[11px] leading-4 tabular-nums text-zinc-400">+{rest} more</span>}
+    </span>
+  )
+}
 
 export default function MonthView() {
   const mounted = useHydrated()
@@ -254,10 +304,11 @@ export default function MonthView() {
       </div>
 
       {/* Weekday header */}
-      <div className="grid grid-cols-7 gap-1 px-0.5 text-center">
+      <div className="grid grid-cols-7 gap-1 px-0.5 text-center lg:text-left">
         {weekdayOrder(weekStart).map(dow => (
           <div key={dow} className={`text-[11px] font-medium ${dow === 0 || dow === 6 ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400'}`}>
-            {WEEKDAY_INITIALS[dow]}
+            <span className="lg:hidden">{WEEKDAY_INITIALS[dow]}</span>
+            <span className="hidden lg:inline lg:pl-2">{WEEKDAY_ABBR[dow]}</span>
           </div>
         ))}
       </div>
@@ -276,16 +327,16 @@ export default function MonthView() {
               onClick={() => selectCell(date)}
               aria-label={`${new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${items.length ? `, ${items.length} planned` : ''}${due.length ? `, ${due.length} due` : ''}`}
               aria-pressed={isSel}
-              className={`flex min-h-[3.25rem] flex-col items-center gap-1 rounded-xl border px-1 pt-1.5 pb-1 transition-colors ${
+              className={`flex min-h-[3.25rem] min-w-0 flex-col items-center gap-1 rounded-xl border px-1 pt-1.5 pb-1 transition-colors lg:min-h-[6.5rem] lg:items-stretch lg:px-1.5 lg:text-left ${
                 isSel
                   ? 'border-zinc-400 bg-white ring-1 ring-zinc-300 dark:border-zinc-500 dark:bg-zinc-800 dark:ring-zinc-600'
                   : isToday
                     ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-800/70 dark:bg-emerald-950/20'
-                    : 'border-transparent hover:border-zinc-200 hover:bg-zinc-50 dark:hover:border-zinc-800 dark:hover:bg-zinc-900'
+                    : 'border-transparent hover:border-zinc-200 hover:bg-zinc-50 lg:bg-white dark:hover:border-zinc-800 dark:hover:bg-zinc-900 dark:lg:bg-zinc-900/40'
               }`}
             >
               <span
-                className={`text-xs tabular-nums leading-none ${
+                className={`text-xs tabular-nums leading-none lg:px-0.5 ${
                   isToday
                     ? 'font-bold text-emerald-600 dark:text-emerald-400'
                     : !inMonth
@@ -298,7 +349,7 @@ export default function MonthView() {
                 {day}
               </span>
               {(items.length > 0 || due.length > 0) && (
-                <span className="flex min-h-[0.5rem] items-center gap-[3px]">
+                <span className="flex min-h-[0.5rem] items-center gap-[3px] lg:hidden">
                   {items.slice(0, 3).map((it, i) => (
                     <span key={i} className={`h-1.5 w-1.5 rounded-full ${inMonth ? '' : 'opacity-40'} ${dotClass(it)}`} />
                   ))}
@@ -309,6 +360,12 @@ export default function MonthView() {
                     <span className="text-[9px] leading-none text-zinc-400 tabular-nums">+{items.length - 3}</span>
                   )}
                 </span>
+              )}
+              {/* On a wide screen there's room to name what's planned: up to three
+                  lines (deadlines after the day's own tasks), then a count of
+                  the rest. Phones keep the dots above. */}
+              {(items.length > 0 || due.length > 0) && (
+                <CellLines items={items} due={due} hour12={hour12} faded={!inMonth} />
               )}
             </button>
           )
