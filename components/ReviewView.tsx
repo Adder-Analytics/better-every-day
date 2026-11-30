@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { type Task, loadPlanner, todayStr, WEEKDAY_ABBR } from '@/lib/planner'
+import { type Task, isCalendarEvent, loadPlanner, todayStr, WEEKDAY_ABBR } from '@/lib/planner'
 import {
   type WeekReview,
   weekStartOf,
@@ -226,7 +226,7 @@ export default function ReviewView() {
   // Still-open one-off tasks that will carry into next week — the loose ends to
   // tie up. Only meaningful for the current week (a past week's "now" is gone).
   const openNow = isCurrent
-    ? tasks.filter(t => !t.repeat && !t.someday && !t.done && t.createdDate <= today).length
+    ? tasks.filter(t => !t.repeat && !t.someday && !t.done && (t.createdDate === today || (t.createdDate < today && !isCalendarEvent(t)))).length
     : 0
 
   const busiestDow = review.busiestIndex != null ? dowOf(review.dates[review.busiestIndex]) : null

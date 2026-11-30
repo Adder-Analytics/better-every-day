@@ -24,6 +24,7 @@ import {
   formatDue,
   WEEKDAY_ABBR,
   PLANNER_VERSION,
+  isCalendarEvent,
 } from '@/lib/planner'
 import { useHour12 } from '@/lib/timeformat'
 import { useWeekStart, weekdayOrder } from '@/lib/weekstart'
@@ -85,7 +86,7 @@ function tasksForDay(tasks: Task[], date: string, today: string): DayTask[] {
       if (isDueOn(t, date) && !isSkippedOn(t, date)) out.push({ task: t, done: isCompletedOn(t, date) })
     } else if (!t.someday && t.createdDate === date) {
       out.push({ task: t, done: t.done })
-    } else if (date === today && !t.someday && t.createdDate < today && !t.done) {
+    } else if (date === today && !t.someday && !isCalendarEvent(t) && t.createdDate < today && !t.done) {
       out.push({ task: t, done: false, carriedFrom: t.createdDate })
     }
   }

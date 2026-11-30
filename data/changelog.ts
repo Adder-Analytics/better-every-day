@@ -1310,6 +1310,14 @@ export const changelog: ChangelogEntry[] = [
       'On wide screens (1024px and up), the Month view is wider and each day cell lists what is planned instead of only colored dots: up to three lines, each with the same colored mark as the dot, the start time when there is one, and the task name, then any deadlines that day, then “+N more”. Finished tasks are struck through. Weekday headings use short names. Phones and narrower windows keep the dots. Tapping a day still opens its full list below. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 164,
+    date: '2026-11-30',
+    title: 'Add events from a calendar file',
+    description:
+      'The day menu, the command menu and the empty day now have “Add events from a calendar file”. You can also drop a file onto the page. It reads an .ics file, such as a meeting invite from an email or a calendar exported from Google, Apple or Outlook, and lists its events from today through the next 13 days, grouped by day, so you can choose which to add. Repeating events, exceptions, moved occurrences, time zones and all-day events are read; cancelled events are left out. Timed events start ticked. All-day events and events that already ended start unticked. Each chosen event becomes a task on its day, with its time, its length, and the location and description as its note. Events added from the file before show as “Added” and are skipped. Event rows carry an “Event” label. Today’s upcoming list shows events for tomorrow only, then a line with how many later events there are, linking to the Week view. An event left unchecked stays on its day and does not carry over. “Move to tomorrow” and “Shift later” leave events where they are. The file is read in the browser and not sent anywhere. Stored data is now version 23, which adds an optional calendar id to tasks; existing data loads unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

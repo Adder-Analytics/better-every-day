@@ -788,7 +788,7 @@ export default function TaskItem({
     }
   }
 
-  const hasDetails = !!(waiting || upNextLabel || nowLabel || overdueLabel || conflictLabel || due || streak >= 2 || task.repeat || task.estimateMin || focusedSec >= 60 || hasSubtasks || countTarget > 0 || tags.length > 0)
+  const hasDetails = !!(waiting || upNextLabel || nowLabel || overdueLabel || conflictLabel || due || streak >= 2 || task.repeat || task.estimateMin || focusedSec >= 60 || hasSubtasks || countTarget > 0 || tags.length > 0 || task.calendarUid !== undefined)
   // Opens the schedule menu (where the time lives) when editable.
   const timeChip = (where: string) =>
     task.timeMin != null && !editing && (
@@ -1140,6 +1140,20 @@ export default function TaskItem({
                   {weekProgress && (
                     <span className="tabular-nums text-zinc-500 dark:text-zinc-400">· {weekProgress}</span>
                   )}
+                </span>
+              )}
+
+              {/* Added from a calendar file: an event, which stays on its day
+                  rather than carrying over if it's left unchecked. */}
+              {task.calendarUid !== undefined && (
+                <span
+                  title="From a calendar file. If it's left unchecked, it stays on its day instead of carrying over."
+                  className={`inline-flex items-center gap-1 text-[10px] font-medium text-zinc-400 dark:text-zinc-500 ${task.done ? 'opacity-60' : ''}`}
+                >
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 8.25h18M4.5 5.25h15A1.5 1.5 0 0121 6.75v12A1.5 1.5 0 0119.5 20.25h-15A1.5 1.5 0 013 18.75v-12A1.5 1.5 0 014.5 5.25z" />
+                  </svg>
+                  <span>Event</span>
                 </span>
               )}
 

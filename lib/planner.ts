@@ -120,6 +120,17 @@ export type Task = {
   // routine's count belongs to `countDate` only, so it starts fresh each day.
   count?: number
   countDate?: string
+  // Added from a calendar file (.ics): the event's id, plus which occurrence it
+  // is for a repeating event — so adding the same file again skips it. Its
+  // presence also marks the task as an event: it happens on its day, so if it's
+  // left unchecked it stays on that day instead of carrying over (see
+  // isCalendarEvent). Absent on everything typed in.
+  calendarUid?: string
+}
+
+// An event added from a calendar: tied to its day, never carried over.
+export function isCalendarEvent(t: Task): boolean {
+  return t.calendarUid !== undefined
 }
 
 // v1: original. v2: added task notes. v3: added repeating tasks (routines).
@@ -145,10 +156,11 @@ export type Task = {
 // stores its gap in `repeatEvery`.
 // v21: added an optional `waitingSince` (a Someday task waiting on someone).
 // v22: added an optional `countTarget`, `count` and `countDate` (counted tasks).
+// v23: added an optional `calendarUid` (events added from a calendar file).
 // Each version only adds optional fields (or a new repeat value old data never
 // used), so older stored data is already valid under the current shape —
-// loadPlanner reads v1–v22 alike.
-export const PLANNER_VERSION = 22
+// loadPlanner reads v1–v23 alike.
+export const PLANNER_VERSION = 23
 
 export type PlannerData = {
   version: typeof PLANNER_VERSION
@@ -339,7 +351,8 @@ function isTask(value: unknown): value is Task {
     (t.countTarget === undefined ||
       (typeof t.countTarget === 'number' && Number.isInteger(t.countTarget) && t.countTarget >= 2 && t.countTarget <= 99)) &&
     (t.count === undefined || (typeof t.count === 'number' && Number.isInteger(t.count) && t.count >= 0)) &&
-    (t.countDate === undefined || typeof t.countDate === 'string')
+    (t.countDate === undefined || typeof t.countDate === 'string') &&
+    (t.calendarUid === undefined || typeof t.calendarUid === 'string')
   )
 }
 
@@ -1126,6 +1139,15 @@ export function bestRoutineStreak(task: Task, today: string = todayStr()): numbe
 
 // User data lives here. Future shape changes must bump `version` and migrate
 // old data in this function — never discard what a user has saved.
+// Old enough to forget on load: a one-off finished before `cutoff`, or a
+// calendar event left unchecked on a day before it (events stay on their own
+// day instead of carrying over, so an old one would otherwise sit unseen).
+function agedOut(t: Task, cutoff: string): boolean {
+  if (t.repeat) return false
+  if (t.done) return (t.completedDate ?? t.createdDate) < cutoff
+  return isCalendarEvent(t) && t.createdDate < cutoff
+}
+
 export function loadPlanner(): PlannerData {
   const empty: PlannerData = { version: PLANNER_VERSION, tasks: [] }
   try {
@@ -1140,9 +1162,9 @@ export function loadPlanner(): PlannerData {
     // (every-N-days routines), v13 (task deadlines), v14 (yearly routines),
     // v15 (paused routines), v16 (routine end dates), v17 (completion times)
     // v18 (times-a-week routines), v19 (monthly-by-weekday routines), v20
-    // (after-done routines), v21 (waiting tasks) and v22 (counted tasks) only add optional fields (or a repeat value old data never used), so every
+    // (after-done routines), v21 (waiting tasks), v22 (counted tasks) and v23 (calendar events) only add optional fields (or a repeat value old data never used), so every
     // version's tasks load cleanly into the current shape.
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].includes(data.version as number) || !Array.isArray(data.tasks)) return empty
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].includes(data.version as number) || !Array.isArray(data.tasks)) return empty
     const cutoff = daysAgoStr(COMPLETED_RETENTION_DAYS)
     const tasks = data.tasks
       .filter(isTask)
@@ -1150,7 +1172,7 @@ export function loadPlanner(): PlannerData {
       // completion log — it's what streaks are counted from, so trimming it
       // would cap every streak at the retention window. (History and the
       // weekly chart window their own views at render time.)
-      .filter(t => !(!t.repeat && t.done && (t.completedDate ?? t.createdDate) < cutoff))
+      .filter(t => !agedOut(t, cutoff))
     return { version: PLANNER_VERSION, tasks }
   } catch {
     return empty
@@ -1163,7 +1185,7 @@ export function savePlanner(data: PlannerData): void {
   // out by loadPlanner on purpose, so they're left out.
   try {
     const cutoff = daysAgoStr(COMPLETED_RETENTION_DAYS)
-    recordRemovals(localStorage.getItem(STORAGE_KEY), data.tasks, t => !(!t.repeat && t.done && (t.completedDate ?? t.createdDate) < cutoff))
+    recordRemovals(localStorage.getItem(STORAGE_KEY), data.tasks, t => !agedOut(t, cutoff))
   } catch {
     // Never let the safety net stand in the way of saving.
   }

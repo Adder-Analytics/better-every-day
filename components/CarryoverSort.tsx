@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Task } from '@/lib/planner'
-import { formatPastDayLabel, todayStr } from '@/lib/planner'
+import { formatPastDayLabel, isCalendarEvent, todayStr } from '@/lib/planner'
 import { extractTags, stripTags } from '@/lib/tags'
 import TagChip from '@/components/TagChip'
 
@@ -85,7 +85,7 @@ export default function CarryoverSort({
   const current = ids
     .filter(id => !decided.has(id))
     .map(id => tasks.find(t => t.id === id))
-    .find((t): t is Task => !!t && !t.done && !t.repeat && !t.someday && t.createdDate < todayStr())
+    .find((t): t is Task => !!t && !t.done && !t.repeat && !t.someday && !isCalendarEvent(t) && t.createdDate < todayStr())
   const finished = !current
   const position = history.length + 1
   const total = Math.max(ids.length, finished ? history.length : position)

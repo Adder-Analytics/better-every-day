@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
+import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
 import { useHour12, isHour12, timeFormatStore } from '@/lib/timeformat'
 import { useWeekStart, weekStartStore } from '@/lib/weekstart'
 import { type FocusLog, loadFocusLog, addFocusSeconds, focusSeconds, daySeconds, formatFocus } from '@/lib/focuslog'
@@ -42,6 +42,8 @@ import { readPastedLines } from '@/lib/paste'
 import SelectableRow from '@/components/SelectableRow'
 import SelectionBar from '@/components/SelectionBar'
 import CarryoverSort, { type SortAction } from '@/components/CarryoverSort'
+import CalendarImport from '@/components/CalendarImport'
+import type { CalendarEvent } from '@/lib/ics'
 
 const emptySubscribe = () => () => {}
 
@@ -297,6 +299,16 @@ function CalendarDaysIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5m-9-6h.008v.008H12v-.008zM12 15h.008v.008H12V15zm0 2.25h.008v.008H12v-.008zM9.75 15h.008v.008H9.75V15zm0 2.25h.008v.008H9.75v-.008zM7.5 15h.008v.008H7.5V15zm0 2.25h.008v.008H7.5v-.008zm6.75-4.5h.008v.008h-.008v-.008zm0 2.25h.008v.008h-.008V15zm0 2.25h.008v.008h-.008v-.008zm2.25-4.5h.008v.008H16.5v-.008zm0 2.25h.008v.008H16.5V15z" />
+    </svg>
+  )
+}
+// A calendar with an arrow coming in — "add events from a calendar file" (the
+// .ics import). The same frame as CalendarPlusIcon, with a down arrow inside.
+function CalendarInIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 8.25h18M4.5 5.25h15A1.5 1.5 0 0121 6.75v12A1.5 1.5 0 0119.5 20.25h-15A1.5 1.5 0 013 18.75v-12A1.5 1.5 0 014.5 5.25z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.25v5.25m0 0-2.25-2.25M12 16.5l2.25-2.25" />
     </svg>
   )
 }
@@ -836,6 +848,10 @@ export default function Planner() {
   // The carried-over tasks being sorted out one at a time (ids, in the order
   // shown), or null when that dialog is closed.
   const [sortIds, setSortIds] = useState<string[] | null>(null)
+  // A calendar file (.ics) picked or dropped onto the page, shown for review
+  // before any of its events are added.
+  const [calFile, setCalFile] = useState<{ name: string; text: string } | null>(null)
+  const calInputRef = useRef<HTMLInputElement>(null)
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   // The last bulk action, held for the undo window: each affected task as it
   // was (and where it sat, so a deleted one goes back in place), plus a plain
@@ -1400,6 +1416,7 @@ export default function Planner() {
         completionTimes: undefined,
         count: undefined,
         countDate: undefined,
+        calendarUid: undefined,
         subtasks: src.subtasks?.map((s, i) => ({ ...s, id: `s${stamp}${i}`, done: false })),
       }
       const next = [...prev]
@@ -1625,7 +1642,7 @@ export default function Planner() {
   // the bulk form of each row's "Do today", for mornings with a full backlog.
   const bringCarryoversToToday = () => {
     const today = todayStr()
-    const isCarryover = (t: Task) => !t.repeat && !t.done && t.createdDate < today
+    const isCarryover = (t: Task) => !t.repeat && !t.done && !isCalendarEvent(t) && t.createdDate < today
     recordMove(tasks.filter(isCarryover), 'today')
     setTasks(prev => prev.map(t => (isCarryover(t) ? { ...t, createdDate: today } : t)))
   }
@@ -1638,7 +1655,7 @@ export default function Planner() {
   const moveRemainingToTomorrow = () => {
     const today = todayStr()
     const tmw = tomorrowStr()
-    const isRemaining = (t: Task) => !t.repeat && !t.someday && !t.done && t.createdDate === today
+    const isRemaining = (t: Task) => !t.repeat && !t.someday && !t.done && !isCalendarEvent(t) && t.createdDate === today
     recordMove(tasks.filter(isRemaining), 'tomorrow')
     setTasks(prev => prev.map(t => (isRemaining(t) ? { ...t, createdDate: tmw } : t)))
   }
@@ -1725,7 +1742,7 @@ export default function Planner() {
   // Today's still-to-do one-off tasks — what "move remaining to tomorrow" acts
   // on. Routines are excluded (they recur on their own schedule), so the count
   // and the action always agree.
-  const movableToTomorrow = todayActive.filter(t => !t.repeat).length
+  const movableToTomorrow = todayActive.filter(t => !t.repeat && !isCalendarEvent(t)).length
 
   // Copy today's plan to the clipboard as a plain-text checklist — the whole
   // day in the order it's shown (still-to-do first, then finished), so it can
@@ -1768,6 +1785,47 @@ export default function Planner() {
     a.remove()
     URL.revokeObjectURL(url)
   }
+  // The other direction: bring events in from a calendar file — a meeting
+  // invite from an email, or a calendar exported from Google, Apple or Outlook.
+  // The file is read here and shown for review first (CalendarImport); the
+  // chosen events become timed tasks on their own days, marked as events so an
+  // unchecked one stays on its day instead of carrying over.
+  const openCalendarFile = () => calInputRef.current?.click()
+  const readCalendarFile = (file: File) => {
+    file.text().then(text => setCalFile({ name: file.name, text }), () => setCalFile({ name: file.name, text: '' }))
+  }
+  const addCalendarEvents = (events: CalendarEvent[]) => {
+    const stamp = Date.now()
+    const fresh = events.map((e, i): Task => ({
+      id: `t${stamp}${i.toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+      text: e.title,
+      done: false,
+      createdDate: e.date,
+      ...(e.startMin !== null ? { timeMin: e.startMin } : {}),
+      ...(e.startMin !== null && e.durationMin > 0 ? { estimateMin: Math.min(e.durationMin, 1440 - e.startMin) } : {}),
+      ...(e.note ? { note: e.note } : {}),
+      calendarUid: e.key,
+    }))
+    setTasks(prev => [...prev, ...fresh])
+  }
+  // A calendar file dropped anywhere on the page opens the same review.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+    const onOver = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault() }
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      const file = [...(e.dataTransfer?.files ?? [])].find(f => /\.ics$/i.test(f.name) || f.type === 'text/calendar')
+      if (file) file.text().then(text => setCalFile({ name: file.name, text }), () => {})
+    }
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+  const calendarKeys = new Set(tasks.flatMap(t => (t.calendarUid ? [t.calendarUid] : [])))
   // Print today's plan as a clean paper sheet. The browser's own print dialog
   // handles the rest; DayPrintSheet (rendered below, portalled to <body>) is
   // what the print stylesheet reveals, so this is just the trigger.
@@ -1824,7 +1882,7 @@ export default function Planner() {
   // When the day is running behind, the one-step catch-up: the rest of the timed
   // plan slides later so the earliest late task starts now (see catchUpShift).
   // Read only after hydration, since it depends on the clock.
-  const catchUp = mounted ? catchUpShift(todayActive, nowMin) : null
+  const catchUp = mounted ? catchUpShift(todayActive.filter(t => !isCalendarEvent(t)), nowMin) : null
   const shiftLabel = catchUp
     ? `Shift ${catchUp.ids.length === 1 ? 'the late task' : `${catchUp.ids.length} timed tasks`} ${formatDuration(catchUp.delta)} later`
     : ''
@@ -1907,6 +1965,7 @@ export default function Planner() {
     ...(timedActive.length > 0
       ? [{ id: 'ics', label: 'Add timed tasks to calendar', icon: <CalendarPlusIcon className="h-4 w-4" />, run: downloadTodayCalendar }]
       : []),
+    { id: 'ics-in', label: 'Add events from a calendar file', icon: <CalendarInIcon className="h-4 w-4" />, run: openCalendarFile },
     ...(catchUp
       ? [{ id: 'shift-later', label: shiftLabel, icon: <ShiftLaterIcon className="h-4 w-4" />, run: shiftRestLater }]
       : []),
@@ -1931,7 +1990,7 @@ export default function Planner() {
       : []),
   ]
   // Routines never carry over or queue for tomorrow — they reappear on schedule.
-  const carryovers = tasks.filter(t => !t.repeat && !t.someday && t.createdDate < today && !t.done).sort(byPriorityTime)
+  const carryovers = tasks.filter(t => !t.repeat && !t.someday && !isCalendarEvent(t) && t.createdDate < today && !t.done).sort(byPriorityTime)
   // Sorting out goes through them in the order they're listed: newest day first,
   // and within a day as the rows stand.
   const openSort = () => setSortIds([...carryovers].sort((a, b) => b.createdDate.localeCompare(a.createdDate)).map(t => t.id))
@@ -1978,7 +2037,12 @@ export default function Planner() {
   // slot into Today automatically when their day arrives. Grouped by date and
   // shown soonest-first; YYYY-MM-DD sorts chronologically as plain strings.
   const upcoming = tasks.filter(t => !t.repeat && !t.someday && t.createdDate > today)
-  const vUpcoming = upcoming.filter(matchesTag)
+  // Calendar events past tomorrow stay out of Today's list (a fortnight of
+  // meetings would bury it); the Week and Month views show them, and a line
+  // under the list says how many there are.
+  const tomorrowDate = tomorrowStr()
+  const laterEvents = upcoming.filter(t => isCalendarEvent(t) && t.createdDate > tomorrowDate).filter(matchesTag)
+  const vUpcoming = upcoming.filter(matchesTag).filter(t => !isCalendarEvent(t) || t.createdDate <= tomorrowDate)
   const upcomingDays = [...new Set(vUpcoming.map(t => t.createdDate))]
     .sort()
     .map(date => ({ date, items: vUpcoming.filter(t => t.createdDate === date).sort(byPriorityTime) }))
@@ -2391,6 +2455,14 @@ export default function Planner() {
       : focusQueue.length > 0
         ? [{ id: 'focus-enter', label: 'Enter focus mode', hint: 'one at a time', keywords: 'focus concentrate single', icon: <TargetIcon className="h-4 w-4" />, run: () => { setSelectedId(null); setFocusStartId(null); setFocusMode(true) } }]
         : []),
+    {
+      id: 'calendar-import',
+      label: 'Add events from a calendar file',
+      hint: '.ics',
+      keywords: 'calendar ics import meetings events invite google outlook apple ical schedule appointments',
+      icon: <CalendarInIcon className="h-4 w-4" />,
+      run: openCalendarFile,
+    },
     ...(!inFocus && selectable.length > 0
       ? [{
           id: 'select',
@@ -2536,6 +2608,26 @@ export default function Planner() {
     <Confetti active={showConfetti} />
     <CommandPalette commands={commands} tasks={taskResults} />
     <ShortcutsHelp />
+    <input
+      ref={calInputRef}
+      type="file"
+      accept=".ics,text/calendar"
+      className="hidden"
+      onChange={e => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (file) readCalendarFile(file)
+      }}
+    />
+    {calFile && (
+      <CalendarImport
+        fileName={calFile.name}
+        text={calFile.text}
+        existingKeys={calendarKeys}
+        onAdd={addCalendarEvents}
+        onClose={() => setCalFile(null)}
+      />
+    )}
     {sortIds && (
       <CarryoverSort ids={sortIds} tasks={tasks} onApply={applySort} onRestore={restoreSorted} onClose={() => setSortIds(null)} />
     )}
@@ -2832,7 +2924,6 @@ export default function Planner() {
               named in full: copy, print, add to a calendar, reminders. One
               target that works the same by mouse, touch, or keyboard, in place
               of a row of small icons that only explained themselves on hover. */}
-          {/* Every menu item needs at least one task today, so an empty day has no menu. */}
           {!inFocus && todayTasks.length > 0 && <DayMenu items={dayMenuItems} />}
         </div>
       </div>
@@ -3176,6 +3267,14 @@ export default function Planner() {
             <span className="text-zinc-500 dark:text-zinc-300">“every day”</span> to schedule it,
             or add a <span className="text-zinc-500 dark:text-zinc-300">#tag</span> to group it.
           </p>
+          <button
+            type="button"
+            onClick={openCalendarFile}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+          >
+            <CalendarInIcon className="h-4 w-4" />
+            Add events from a calendar file
+          </button>
         </div>
       )}
 
@@ -3795,6 +3894,19 @@ export default function Planner() {
           ))}
         </div>
       ))}
+
+      {laterEvents.length > 0 && (
+        <Link
+          href="/week"
+          className="flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-xs text-zinc-400 transition-colors hover:text-zinc-900 dark:hover:text-white"
+        >
+          <CalendarInIcon className="h-3.5 w-3.5" />
+          {laterEvents.length} later calendar {laterEvents.length === 1 ? 'event' : 'events'} in the Week view
+          <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+          </svg>
+        </Link>
+      )}
 
       {/* Someday — a home for tasks you want to keep but not commit to a day.
           They wait quietly here, out of today and the tab count, until "Do
