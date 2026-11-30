@@ -29,6 +29,7 @@ import {
   toggledToday,
   PLANNER_VERSION,
   isWaiting,
+  isCalendarEvent,
 } from '@/lib/planner'
 import { useHour12 } from '@/lib/timeformat'
 import { extractTags, stripTags } from '@/lib/tags'
@@ -101,7 +102,7 @@ function tasksForDay(tasks: Task[], date: string, today: string): DayTask[] {
       if (isDueOn(t, date) && !isSkippedOn(t, date)) out.push({ task: t, done: isCompletedOn(t, date) })
     } else if (!t.someday && t.createdDate === date) {
       out.push({ task: t, done: t.done })
-    } else if (date === today && !t.someday && t.createdDate < today && (!t.done || t.completedDate === today)) {
+    } else if (date === today && !t.someday && !isCalendarEvent(t) && t.createdDate < today && (!t.done || t.completedDate === today)) {
       // Carried in unfinished — or finished today, so checking one off here
       // (or on the home page) leaves it on today's card, struck through.
       out.push({ task: t, done: t.done, carriedFrom: t.createdDate })
