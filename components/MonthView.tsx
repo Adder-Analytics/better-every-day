@@ -109,6 +109,27 @@ function dotClass(it: DayTask): string {
   return 'bg-zinc-300 dark:bg-zinc-600'
 }
 
+// Only unfinished one-off tasks can move between days: a routine spans many
+// days, and a finished task belongs to the day it was done. Same rule as the
+// week view.
+function isMovable(it: DayTask): boolean {
+  return !it.task.repeat && !it.done
+}
+
+// "Fri, Dec 5" for a YYYY-MM-DD, or "today" / "tomorrow" when it's one of those.
+function shortDay(date: string, today: string): string {
+  if (date === today) return 'today'
+  const [y, m, d] = date.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  const t = new Date(today + 'T00:00')
+  t.setDate(t.getDate() + 1)
+  if (dt.getTime() === t.getTime()) return 'tomorrow'
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+// How long the "Moved to …" line (and its Undo) stays up.
+const MOVED_MS = 8000
+
 const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
 // How many named lines a wide-screen day cell shows before "+N more".
@@ -118,10 +139,19 @@ const CELL_LINES = 3
 // truncated line — a colored mark (same colors as the dots), its start time
 // when it has one, and its title — then any deadlines that land on the day,
 // then "+N more" for whatever doesn't fit. The full list is in the panel below.
-function CellLines({ items, due, hour12, faded }: { items: DayTask[]; due: Task[]; hour12: boolean; faded: boolean }) {
-  const lines: { key: string; mark: string; time?: string; title: string; done: boolean; deadline?: boolean }[] = [
+function CellLines({ items, due, hour12, faded, dragId, onDragStart, onDragEnd }: {
+  items: DayTask[]
+  due: Task[]
+  hour12: boolean
+  faded: boolean
+  dragId: string | null
+  onDragStart: (id: string) => void
+  onDragEnd: () => void
+}) {
+  const lines: { key: string; mark: string; time?: string; title: string; done: boolean; deadline?: boolean; movable?: boolean }[] = [
     ...items.map(it => ({
       key: it.task.id,
+      movable: isMovable(it),
       mark: dotClass(it),
       time: it.task.timeMin != null && !it.done ? formatTime(it.task.timeMin, hour12) : undefined,
       title: stripTags(it.task.text) || it.task.text,
@@ -135,7 +165,19 @@ function CellLines({ items, due, hour12, faded }: { items: DayTask[]; due: Task[
   return (
     <span className={`hidden w-full min-w-0 flex-col gap-0.5 text-left lg:flex ${faded ? 'opacity-40' : ''}`} aria-hidden="true">
       {shown.map(l => (
-        <span key={l.key} className="flex min-w-0 items-center gap-1 text-[11px] leading-4">
+        <span
+          key={l.key}
+          draggable={l.movable}
+          onDragStart={e => {
+            if (!l.movable) return
+            e.stopPropagation()
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', l.title)
+            onDragStart(l.key)
+          }}
+          onDragEnd={onDragEnd}
+          className={`flex min-w-0 items-center gap-1 rounded text-[11px] leading-4 ${l.movable ? 'cursor-grab active:cursor-grabbing' : ''} ${dragId === l.key ? 'opacity-40' : ''}`}
+        >
           {l.deadline ? (
             <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full ring-1 ring-rose-400 dark:ring-rose-500" />
           ) : (
@@ -175,6 +217,16 @@ export default function MonthView() {
   const [selected, setSelected] = useState<string>(today)
   const [draft, setDraft] = useState('')
   const persist = useRef(false)
+  // Moving a task to another day. By tap: "Move" on a row in the day panel
+  // picks it up, and the next day tapped in the grid is where it goes. By
+  // mouse: drag a row (or a task line in a wide-screen cell) onto a day.
+  const [movingId, setMovingId] = useState<string | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropDate, setDropDate] = useState<string | null>(null)
+  // The last move, for the panel's "Moved to …" line and its Undo.
+  const [moved, setMoved] = useState<{ id: string; title: string; from: string; to: string } | null>(null)
+  const movedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const navRef = useRef<HTMLDivElement>(null)
 
   // Save on change — but not on first render, so simply visiting never rewrites
   // storage (nor trims finished tasks a moment early). Same guard as elsewhere.
@@ -205,6 +257,51 @@ export default function MonthView() {
     }
   }
 
+  useEffect(() => () => { if (movedTimer.current) clearTimeout(movedTimer.current) }, [])
+
+  // Esc puts down a task picked up to move.
+  useEffect(() => {
+    if (!movingId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMovingId(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [movingId])
+
+  // Put a one-off task on another day — the same change the week view makes:
+  // a new day, and out of Someday if it was there. Days before today aren't
+  // targets; an unfinished task there would only be carried back to today.
+  const moveTask = (id: string, date: string) => {
+    setMovingId(null)
+    setDragId(null)
+    setDropDate(null)
+    if (date < today) return
+    const t = tasks.find(x => x.id === id)
+    if (!t || t.repeat) return
+    // A task carried over from an earlier day already sits on today.
+    const from = t.createdDate
+    if (from === date || (date === today && from < today)) return
+    setTasks(prev => prev.map(x => (x.id === id ? { ...x, createdDate: date, someday: undefined } : x)))
+    setMoved({ id, title: stripTags(t.text) || t.text, from, to: date })
+    if (movedTimer.current) clearTimeout(movedTimer.current)
+    movedTimer.current = setTimeout(() => setMoved(null), MOVED_MS)
+  }
+
+  const undoMove = () => {
+    if (!moved) return
+    setTasks(prev => prev.map(x => (x.id === moved.id ? { ...x, createdDate: moved.from } : x)))
+    setMoved(null)
+    if (movedTimer.current) clearTimeout(movedTimer.current)
+  }
+
+  // Pick a task up to move by tap, bringing the grid (and the prompt above it)
+  // into view on a phone, where the day panel sits below it.
+  const startMove = (id: string) => {
+    if (movingId === id) { setMovingId(null); return }
+    setMovingId(id)
+    const top = navRef.current?.getBoundingClientRect().top
+    if (top != null && top < 120) navRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   const monthLabel = new Date(view.y, view.m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const viewingNow = view.y === ty && view.m === tm
 
@@ -214,6 +311,7 @@ export default function MonthView() {
   }
   const goToday = () => { setView({ y: ty, m: tm }); setSelected(today) }
   const selectCell = (date: string) => {
+    if (movingId) { if (date >= today) moveTask(movingId, date); return }
     const [y, m] = date.split('-').map(Number)
     if (m !== view.m || y !== view.y) setView({ y, m })
     setSelected(date)
@@ -243,7 +341,11 @@ export default function MonthView() {
     setDraft('')
   }
 
-  const removeTask = (id: string) => setTasks(prev => prev.filter(t => t.id !== id))
+  const removeTask = (id: string) => {
+    setTasks(prev => prev.filter(t => t.id !== id))
+    if (movingId === id) setMovingId(null)
+    if (moved?.id === id) setMoved(null)
+  }
 
   if (!mounted) {
     return (
@@ -261,16 +363,18 @@ export default function MonthView() {
     ? 'Today'
     : selDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
   const selShort = selDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const movingTask = movingId ? tasks.find(t => t.id === movingId) : undefined
 
   return (
     <div className="space-y-3">
       <p className="px-1 text-xs leading-relaxed text-zinc-400">
         The whole month at a glance — scheduled tasks, routines, and deadlines. Tap a day to see or
-        add what falls on it, further out than the week view reaches.
+        add what falls on it, further out than the week view reaches. To reschedule a task, drag it
+        onto another day, or tap Move next to it and then tap the day.
       </p>
 
       {/* Month navigation */}
-      <div className="flex items-center justify-between px-1">
+      <div ref={navRef} className="flex scroll-mt-36 items-center justify-between px-1">
         <div className="flex items-center gap-1">
           <button
             onClick={() => step(-1)}
@@ -304,6 +408,29 @@ export default function MonthView() {
         )}
       </div>
 
+      {/* Picking a day for a task being moved by tap. */}
+      {movingTask && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100"
+        >
+          {/* Heroicons "arrows-right-left" */}
+          <svg className="h-4 w-4 flex-shrink-0 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+          </svg>
+          <span className="min-w-0 flex-1">
+            Tap a day for <span className="font-medium">“{stripTags(movingTask.text) || movingTask.text}”</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setMovingId(null)}
+            className="flex-shrink-0 rounded-md px-2 py-1 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-100 dark:text-sky-300 dark:hover:bg-sky-900/50"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
       {/* Weekday header */}
       <div className="grid grid-cols-7 gap-1 px-0.5 text-center lg:text-left">
         {weekdayOrder(weekStart).map(dow => (
@@ -322,14 +449,36 @@ export default function MonthView() {
           const isToday = date === today
           const isSel = date === selected
           const weekend = dow === 0 || dow === 6
+          const picking = (movingId ?? dragId) != null
+          const past = date < today
+          const isDrop = dragId != null && dropDate === date && !past
           return (
             <button
               key={date}
               onClick={() => selectCell(date)}
+              onDragOver={e => {
+                if (!dragId || past) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                if (dropDate !== date) setDropDate(date)
+              }}
+              onDragLeave={e => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDate(d => (d === date ? null : d))
+              }}
+              onDrop={e => {
+                e.preventDefault()
+                if (dragId) moveTask(dragId, date)
+              }}
               aria-label={`${new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${items.length ? `, ${items.length} planned` : ''}${due.length ? `, ${due.length} due` : ''}`}
               aria-pressed={isSel}
               className={`flex min-h-[3.25rem] min-w-0 flex-col items-center gap-1 rounded-xl border px-1 pt-1.5 pb-1 transition-colors lg:min-h-[6.5rem] lg:items-stretch lg:px-1.5 lg:text-left ${
-                isSel
+                picking && past ? 'opacity-40 ' : ''
+              }${
+                isDrop
+                  ? 'border-sky-400 bg-sky-50 ring-1 ring-sky-300 dark:border-sky-500 dark:bg-sky-950/40 dark:ring-sky-700'
+                  : movingId && !past
+                    ? 'border-dashed border-zinc-300 bg-white hover:border-sky-400 hover:bg-sky-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-sky-500 dark:hover:bg-sky-950/40'
+                    : isSel
                   ? 'border-zinc-400 bg-white ring-1 ring-zinc-300 dark:border-zinc-500 dark:bg-zinc-800 dark:ring-zinc-600'
                   : isToday
                     ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-800/70 dark:bg-emerald-950/20'
@@ -366,7 +515,15 @@ export default function MonthView() {
                   lines (deadlines after the day's own tasks), then a count of
                   the rest. Phones keep the dots above. */}
               {(items.length > 0 || due.length > 0) && (
-                <CellLines items={items} due={due} hour12={hour12} faded={!inMonth} />
+                <CellLines
+                  items={items}
+                  due={due}
+                  hour12={hour12}
+                  faded={!inMonth}
+                  dragId={dragId}
+                  onDragStart={id => { setDragId(id); setMovingId(null) }}
+                  onDragEnd={() => { setDragId(null); setDropDate(null) }}
+                />
               )}
             </button>
           )
@@ -401,11 +558,26 @@ export default function MonthView() {
 
         {selItems.length > 0 ? (
           <ul className="mt-2.5 space-y-1">
-            {selItems.map(({ task, done, carriedFrom }) => {
+            {selItems.map(it => {
+              const { task, done, carriedFrom } = it
               const tags = extractTags(task.text)
               const title = stripTags(task.text)
+              const movable = isMovable(it)
+              const isMoving = movingId === task.id
               return (
-                <li key={task.id} className="group flex items-start gap-2 py-0.5">
+                <li
+                  key={task.id}
+                  draggable={movable}
+                  onDragStart={e => {
+                    if (!movable) return
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/plain', task.text)
+                    setDragId(task.id)
+                    setMovingId(null)
+                  }}
+                  onDragEnd={() => { setDragId(null); setDropDate(null) }}
+                  className={`group -mx-1.5 flex items-start gap-2 rounded-lg px-1.5 py-0.5 ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${dragId === task.id ? 'opacity-40' : ''} ${isMoving ? 'bg-sky-50 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:ring-sky-900' : ''}`}
+                >
                   <span className="mt-1 flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">
                     {done ? (
                       <svg className="h-3.5 w-3.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
@@ -459,6 +631,26 @@ export default function MonthView() {
                       </div>
                     )}
                   </div>
+                  {movable && (
+                    <button
+                      type="button"
+                      onClick={() => startMove(task.id)}
+                      aria-pressed={isMoving}
+                      title="Move to another day"
+                      aria-label={`Move “${title}” to another day`}
+                      className={`flex flex-shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-[opacity,color,background-color] focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 ${
+                        isMoving
+                          ? 'text-sky-700 opacity-100 dark:text-sky-300'
+                          : 'text-zinc-400 opacity-0 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {/* Heroicons "arrows-right-left" */}
+                      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                      </svg>
+                      Move
+                    </button>
+                  )}
                   {!task.repeat && (
                     <button
                       type="button"
@@ -478,6 +670,33 @@ export default function MonthView() {
           </ul>
         ) : (
           <p className="mt-2.5 text-xs text-zinc-400 dark:text-zinc-500">Nothing planned yet.</p>
+        )}
+
+        {moved && (
+          <div role="status" className="mt-3 flex items-center gap-2 rounded-lg bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
+            <svg className="h-3.5 w-3.5 flex-shrink-0 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            <span className="min-w-0 flex-1 break-words">
+              Moved <span className="text-zinc-700 dark:text-zinc-200">“{moved.title}”</span> to {shortDay(moved.to, today)}
+            </span>
+            {moved.to !== selected && (
+              <button
+                type="button"
+                onClick={() => selectCell(moved.to)}
+                className="flex-shrink-0 rounded-md px-1.5 py-0.5 font-medium text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-white"
+              >
+                Show
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={undoMove}
+              className="flex-shrink-0 rounded-md px-1.5 py-0.5 font-medium text-zinc-700 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-white"
+            >
+              Undo
+            </button>
+          </div>
         )}
 
         {/* Deadlines landing on this day — tasks that live elsewhere but are due
