@@ -1318,6 +1318,14 @@ export const changelog: ChangelogEntry[] = [
       'The day menu, the command menu and the empty day now have “Add events from a calendar file”. You can also drop a file onto the page. It reads an .ics file, such as a meeting invite from an email or a calendar exported from Google, Apple or Outlook, and lists its events from today through the next 13 days, grouped by day, so you can choose which to add. Repeating events, exceptions, moved occurrences, time zones and all-day events are read; cancelled events are left out. Timed events start ticked. All-day events and events that already ended start unticked. Each chosen event becomes a task on its day, with its time, its length, and the location and description as its note. Events added from the file before show as “Added” and are skipped. Event rows carry an “Event” label. Today’s upcoming list shows events for tomorrow only, then a line with how many later events there are, linking to the Week view. An event left unchecked stays on its day and does not carry over. “Move to tomorrow” and “Shift later” leave events where they are. The file is read in the browser and not sent anywhere. Stored data is now version 23, which adds an optional calendar id to tasks; existing data loads unchanged.',
     type: 'feature',
   },
+  {
+    day: 165,
+    date: '2026-12-01',
+    title: 'Move tasks between days in the month',
+    description:
+      'The Month view can now reschedule tasks. In the day panel, each unfinished one-off task has a Move button: tap it, then tap a day in the grid to put the task there (Cancel or Esc stops). With a mouse you can also drag a task from the day panel, or a task line in a wide-screen day cell, onto another day. Days before today can’t be chosen. A line in the day panel names where the task went, with Show to open that day and Undo to put it back. Routines and finished tasks stay where they are. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
