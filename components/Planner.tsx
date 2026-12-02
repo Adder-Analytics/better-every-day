@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
+import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, fitIntoDay, FIT_DEFAULT_MIN, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
 import { useHour12, isHour12, timeFormatStore } from '@/lib/timeformat'
 import { useWeekStart, weekStartStore } from '@/lib/weekstart'
 import { type FocusLog, loadFocusLog, addFocusSeconds, focusSeconds, daySeconds, formatFocus } from '@/lib/focuslog'
@@ -25,6 +25,7 @@ import { lastBackupStore, requestPersistentStorage } from '@/lib/lastbackup'
 import DayNote from '@/components/DayNote'
 import DayFocus from '@/components/DayFocus'
 import DayTarget from '@/components/DayTarget'
+import { loadDayTarget } from '@/lib/daytarget'
 import NoteText from '@/components/NoteText'
 import CommandPalette, { type Command, type TaskResult, openCommandPalette } from '@/components/CommandPalette'
 import ShortcutsHelp, { openShortcutsHelp } from '@/components/ShortcutsHelp'
@@ -268,6 +269,8 @@ function DownToTodayIcon({ className }: { className?: string }) {
 // invite punting a day that has barely started; the action stays in the
 // "More for today" menu and the command palette at any hour.
 const WRAP_UP_FROM_MIN = 15 * 60
+// Where "Fit into free time" stops placing tasks when no wrap-up time is set.
+const FIT_DEFAULT_END_MIN = 22 * 60
 
 // A forward arrow — the mirror of DownToTodayIcon (down = into today, right =
 // on to tomorrow). Names the "move the day's leftovers to tomorrow" action.
@@ -283,6 +286,14 @@ function ShiftLaterIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 8.689c0-.864.933-1.406 1.683-.977l7.108 4.061a1.125 1.125 0 010 1.954l-7.108 4.061A1.125 1.125 0 013 16.811V8.69zM12.75 8.689c0-.864.933-1.406 1.683-.977l7.108 4.061a1.125 1.125 0 010 1.954l-7.108 4.061a1.125 1.125 0 01-1.683-.977V8.69z" />
+    </svg>
+  )
+}
+// Heroicons "queue-list" — slots untimed tasks into the day's free time.
+function FitDayIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
     </svg>
   )
 }
@@ -1896,6 +1907,30 @@ export default function Planner() {
       `Shifted ${countLabel(catchUp.ids.length)} ${formatDuration(catchUp.delta)} later${left}`
     )
   }
+  // Time-block the rest of the day: today's untimed one-offs get start times in
+  // the free time between timed tasks, from now until the wrap-up time (or
+  // FIT_DEFAULT_END_MIN when none is set). See fitIntoDay. Read only after
+  // hydration, since it depends on the clock and the stored wrap-up time.
+  const fitEndMin = mounted ? (loadDayTarget()[today] ?? FIT_DEFAULT_END_MIN) : 0
+  const dayFit = mounted ? fitIntoDay(todayActive, nowMin, fitEndMin) : null
+  const canFit = !!dayFit && dayFit.placed.length > 0
+  const fitLabel = canFit
+    ? `Fit ${dayFit.placed.length === 1 ? '1 untimed task' : `${dayFit.placed.length} untimed tasks`} into free time`
+    : ''
+  const fitRestIntoDay = () => {
+    // Re-read the clock and the wrap-up time, which may have changed since render.
+    const end = loadDayTarget()[today] ?? FIT_DEFAULT_END_MIN
+    const fit = fitIntoDay(todayActive, currentMin(), end)
+    if (fit.placed.length === 0) return
+    const at = new Map(fit.placed.map(p => [p.id, p]))
+    const first = Math.min(...fit.placed.map(p => p.timeMin))
+    const left = fit.left > 0 ? `; ${fit.left} didn’t fit before ${formatTime(end, hour12)}` : ''
+    applyBulk(
+      tasks.filter(t => at.has(t.id)),
+      t => ({ ...t, timeMin: at.get(t.id)!.timeMin, estimateMin: at.get(t.id)!.estimateMin }),
+      `Scheduled ${countLabel(fit.placed.length)} from ${formatTime(first, hour12)}${left}`
+    )
+  }
   // The now-line and "up next" hint sit among the *visible* timed tasks, so they
   // stay correct when a filter hides some; reminders below still watch them all.
   const showNowLine = mounted && vTodayActive.some(t => t.timeMin != null)
@@ -1968,6 +2003,9 @@ export default function Planner() {
     { id: 'ics-in', label: 'Add events from a calendar file', icon: <CalendarInIcon className="h-4 w-4" />, run: openCalendarFile },
     ...(catchUp
       ? [{ id: 'shift-later', label: shiftLabel, icon: <ShiftLaterIcon className="h-4 w-4" />, run: shiftRestLater }]
+      : []),
+    ...(canFit
+      ? [{ id: 'fit-day', label: fitLabel, icon: <FitDayIcon className="h-4 w-4" />, run: fitRestIntoDay }]
       : []),
     // The bulk "move the rest to tomorrow", always here; the inline link under
     // the list only appears later in the day (see WRAP_UP_FROM_MIN).
@@ -2496,6 +2534,16 @@ export default function Planner() {
           keywords: 'running late behind shift push delay catch up reschedule later timed schedule',
           icon: <ShiftLaterIcon className="h-4 w-4" />,
           run: shiftRestLater,
+        }]
+      : []),
+    ...(canFit
+      ? [{
+          id: 'fit-day',
+          label: fitLabel,
+          hint: `before ${formatTime(fitEndMin, hour12)}`,
+          keywords: 'schedule time block plan my day free time gaps slots auto arrange untimed fit',
+          icon: <FitDayIcon className="h-4 w-4" />,
+          run: fitRestIntoDay,
         }]
       : []),
     ...(movableToTomorrow > 0
@@ -3035,6 +3083,22 @@ export default function Planner() {
           onMove={moveToTime}
           onResize={resizeTask}
         />
+      )}
+
+      {/* Time-block the rest: once the day has a timed task, untimed ones can be
+          slotted into the free time around it in one tap (also in the More menu). */}
+      {!inFocus && canFit && timedActive.length > 0 && (
+        <div className="-mt-1 flex justify-end px-1">
+          <button
+            type="button"
+            onClick={fitRestIntoDay}
+            title={`Give untimed tasks a start time in today’s free time, before ${formatTime(fitEndMin, hour12)}. Tasks without an estimate get ${FIT_DEFAULT_MIN}m.`}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <FitDayIcon className="h-3.5 w-3.5" />
+            {fitLabel}
+          </button>
+        </div>
       )}
 
       {/* Focus mode — one task, front and center, the rest tucked away */}
