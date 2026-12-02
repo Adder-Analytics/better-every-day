@@ -1326,6 +1326,14 @@ export const changelog: ChangelogEntry[] = [
       'The Month view can now reschedule tasks. In the day panel, each unfinished one-off task has a Move button: tap it, then tap a day in the grid to put the task there (Cancel or Esc stops). With a mouse you can also drag a task from the day panel, or a task line in a wide-screen day cell, onto another day. Days before today can’t be chosen. A line in the day panel names where the task went, with Show to open that day and Undo to put it back. Routines and finished tasks stay where they are. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 166,
+    date: '2026-12-02',
+    title: 'Fit untimed tasks into free time',
+    description:
+      'Today can now give its untimed tasks a start time in the free time around the timed ones. “Fit N untimed tasks into free time” is in the day’s More menu and the command menu, and shows as a button under the timeline once the day has a timed task. Tasks are placed in list order (starred first), each in the earliest gap from now that holds its estimate, on 5-minute marks, up to the wrap-up time or 10 PM when none is set. A task without an estimate gets 30 minutes. Timed tasks, routines and calendar events stay where they are. Tasks that don’t fit stay untimed and the message says how many. Undo puts everything back. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

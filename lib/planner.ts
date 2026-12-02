@@ -560,6 +560,45 @@ export function catchUpShift(active: Task[], nowMin: number): CatchUpShift | nul
   return ids.length > 0 ? { delta, ids, skipped } : null
 }
 
+// Give today's untimed one-off tasks a start time in the day's free time. Each
+// takes its estimate's length (FIT_DEFAULT_MIN when it has none, which is then
+// stored as its estimate so it shows as a block). Timed tasks that haven't ended
+// — routines and events included — are kept where they are; a bare time holds
+// FIT_BARE_MIN. Tasks are placed in the order given (the list's order: starred
+// first), each into the earliest gap from now (rounded up to 5 minutes) that
+// holds it before `endMin`, so a short task can still use a gap a longer one
+// before it couldn't. Starts land on 5-minute marks. Tasks that don't fit stay
+// untimed and are counted in `left`. Pure: callers pass today's unfinished tasks.
+export const FIT_DEFAULT_MIN = 30
+const FIT_BARE_MIN = 15
+export type DayFit = { placed: { id: string; timeMin: number; estimateMin: number }[]; left: number }
+export function fitIntoDay(active: Task[], nowMin: number, endMin: number): DayFit {
+  const busy = active
+    .filter(t => !t.done && t.timeMin != null)
+    .map(t => ({ start: t.timeMin!, end: t.timeMin! + Math.max(t.estimateMin ?? 0, FIT_BARE_MIN) }))
+    .filter(b => b.end > nowMin)
+  const start = Math.ceil(nowMin / 5) * 5
+  const placed: DayFit['placed'] = []
+  let left = 0
+  for (const t of active) {
+    if (t.done || t.repeat || t.timeMin != null || isCalendarEvent(t)) continue
+    const len = t.estimateMin || FIT_DEFAULT_MIN
+    busy.sort((a, b) => a.start - b.start)
+    let at = start
+    for (const b of busy) {
+      if (at + len <= b.start) break
+      if (b.end > at) at = Math.ceil(b.end / 5) * 5
+    }
+    if (at + len > endMin || at + len > 1440) {
+      left++
+      continue
+    }
+    placed.push({ id: t.id, timeMin: at, estimateMin: len })
+    busy.push({ start: at, end: at + len })
+  }
+  return { placed, left }
+}
+
 // Day-of-week (0 = Sunday … 6 = Saturday) for a YYYY-MM-DD string, parsed from
 // parts so it's correct in every timezone (new Date('2026-06-14') is UTC).
 export function weekdayOf(dateStr: string): number {
