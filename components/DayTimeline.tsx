@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatDuration, formatTime, formatTimeRange } from '@/lib/planner'
 import { useHour12 } from '@/lib/timeformat'
 import { stripTags } from '@/lib/tags'
@@ -20,6 +20,14 @@ export type TimelineTask = {
 // length so its segment is wide enough to read and tap. The bar's span reaches
 // the end of this drawn block too, so the day's last task is never clipped.
 const MIN_BLOCK = 20
+
+// A block narrower than this (in px) can't hold its title, so the title is
+// written just after it instead, in the free time that follows.
+const INSIDE_LABEL_MIN_PX = 40
+// The smallest room worth writing an outside title into, and the space kept
+// clear at its end for an open slot's "+" when there's enough to spare.
+const OUTSIDE_LABEL_MIN_PX = 22
+const SLOT_GLYPH_PX = 20
 
 // Only offer an open stretch as plannable once it's at least this wide, so a
 // sliver between two back-to-back blocks never sprouts a tap target.
@@ -74,6 +82,16 @@ export default function DayTimeline({
 }) {
   const hour12 = useHour12()
   const trackRef = useRef<HTMLDivElement>(null)
+  // The bar's width in px, so short blocks know whether their title fits
+  // inside them or should be written alongside.
+  const [trackW, setTrackW] = useState(0)
+  useEffect(() => {
+    const el = trackRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(entries => setTrackW(entries[0].contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   // The block being dragged: whether the whole block moves or only its end,
   // where the press began, the start time and length it began with, the
   // minutes one pixel is worth (fixed for the whole drag), and the span the bar
@@ -268,6 +286,41 @@ export default function DayTimeline({
     }
   }
 
+  // Titles for blocks too short to hold one (common on a phone, where an hour
+  // is only a few dozen px): written just past the block's end, in its lane,
+  // reaching no further than the next block in that lane or the bar's end. A
+  // "+" for the open time there moves to the far end when the room allows, or
+  // steps aside (the slot stays tappable) when the title needs the space.
+  // Skipped when there's no room at all, so the bar never gets crowded text.
+  const outsideLabels: { id: string; title: string; done: boolean; lane: number; x: number; maxW: number }[] = []
+  if (trackW > 0) {
+    const px = (p: number) => (p / 100) * trackW
+    for (const { task, lane } of placed) {
+      if (drag?.id === task.id) continue
+      const drawEnd = Math.max(task.timeMin + (task.estimateMin ?? MIN_BLOCK), task.timeMin + MIN_BLOCK)
+      const leftPx = px(pct(task.timeMin))
+      const widthPx = Math.max(8, px(pct(drawEnd) - pct(task.timeMin)))
+      if (widthPx >= INSIDE_LABEL_MIN_PX) continue
+      const nextStart = placed
+        .filter(o => o.lane === lane && o.task.id !== task.id && o.task.timeMin > task.timeMin)
+        .reduce((m, o) => Math.min(m, o.task.timeMin), end)
+      const x = leftPx + widthPx + 4
+      const room = px(pct(nextStart)) - x - 4
+      if (room < OUTSIDE_LABEL_MIN_PX) continue
+      const maxW = room - SLOT_GLYPH_PX >= OUTSIDE_LABEL_MIN_PX ? room - SLOT_GLYPH_PX : room
+      outsideLabels.push({ id: task.id, title: stripTags(task.text), done: task.done, lane, x, maxW })
+    }
+  }
+  // How an open slot shares its space with an outside title: untouched, its
+  // "+" moved to the far end, or its "+" hidden where the title fills it.
+  const slotLabelFit = (slot: { left: number; width: number }): 'none' | 'end' | 'hidden' => {
+    const s0 = (slot.left / 100) * trackW
+    const s1 = ((slot.left + slot.width) / 100) * trackW
+    const hit = outsideLabels.filter(l => l.x < s1 && l.x + l.maxW > s0)
+    if (hit.length === 0) return 'none'
+    return hit.some(l => l.x + l.maxW > s1 - SLOT_GLYPH_PX) ? 'hidden' : 'end'
+  }
+
   // Hour gridlines across the span; label a thinned-out set (≤ ~6) so a long day
   // doesn't crowd, with the ends aligned inward so they don't clip the edges.
   const hours: number[] = []
@@ -297,7 +350,10 @@ export default function DayTimeline({
               start time it would use shows. Sits behind the blocks and now-line.
               aria-hidden is turned back on for each button so it's reachable even
               though the decorative track around it isn't. */}
-          {openSlots.map(slot => (
+          {openSlots.map(slot => {
+            const fit = slotLabelFit(slot)
+            const labeled = fit !== 'none'
+            return (
             <button
               key={slot.startMin}
               type="button"
@@ -305,18 +361,38 @@ export default function DayTimeline({
               aria-hidden="false"
               aria-label={`Plan a task at ${formatTime(slot.startMin, hour12)}`}
               title={`Plan a task at ${formatTime(slot.startMin, hour12)}`}
-              className="group absolute inset-y-0 flex items-center justify-center rounded-md border border-dashed border-transparent text-zinc-400 transition-colors hover:border-emerald-500/60 hover:bg-emerald-500/5 hover:text-emerald-600 focus:outline-none focus-visible:border-emerald-500/70 focus-visible:bg-emerald-500/5 dark:text-zinc-600 dark:hover:text-emerald-400 dark:focus-visible:text-emerald-400"
+              className={`group absolute inset-y-0 flex items-center ${labeled ? 'justify-end pr-1' : 'justify-center'} rounded-md border border-dashed border-transparent text-zinc-400 transition-colors hover:border-emerald-500/60 hover:bg-emerald-500/5 hover:text-emerald-600 focus:outline-none focus-visible:border-emerald-500/70 focus-visible:bg-emerald-500/5 dark:text-zinc-600 dark:hover:text-emerald-400 dark:focus-visible:text-emerald-400`}
               style={{ left: `${slot.left}%`, width: `${slot.width}%` }}
             >
-              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums">
+              <span className={`items-center gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums ${fit === 'hidden' ? 'hidden' : 'inline-flex'}`}>
                 <svg className="h-3 w-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                 </svg>
-                <span className="max-w-0 overflow-hidden opacity-0 transition-all duration-150 group-hover:max-w-[6rem] group-hover:opacity-100 group-focus-visible:max-w-[6rem] group-focus-visible:opacity-100">
-                  {formatTime(slot.startMin, hour12)}
-                </span>
+                {!labeled && (
+                  <span className="max-w-0 overflow-hidden opacity-0 transition-all duration-150 group-hover:max-w-[6rem] group-hover:opacity-100 group-focus-visible:max-w-[6rem] group-focus-visible:opacity-100">
+                    {formatTime(slot.startMin, hour12)}
+                  </span>
+                )}
               </span>
             </button>
+            )
+          })}
+          {/* Titles of short blocks, written just after them. Decorative only:
+              the block itself carries the full label for screen readers, and
+              taps pass through to the slot underneath. */}
+          {outsideLabels.map(l => (
+            <span
+              key={`label-${l.id}`}
+              className={`pointer-events-none absolute flex items-center text-[10px] leading-none font-medium ${l.done ? 'text-emerald-700/60 line-through decoration-emerald-700/30 dark:text-emerald-300/50 dark:decoration-emerald-300/30' : 'text-zinc-600 dark:text-zinc-300'}`}
+              style={{
+                left: `${l.x}px`,
+                maxWidth: `${l.maxW}px`,
+                top: `calc(${l.lane * laneH}% + 1px)`,
+                height: `calc(${laneH}% - 2px)`,
+              }}
+            >
+              <span className="truncate">{l.title}</span>
+            </span>
           ))}
           {/* Timed blocks */}
           {placed.map(({ task, lane }) => {
