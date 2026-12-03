@@ -1334,6 +1334,14 @@ export const changelog: ChangelogEntry[] = [
       'Today can now give its untimed tasks a start time in the free time around the timed ones. “Fit N untimed tasks into free time” is in the day’s More menu and the command menu, and shows as a button under the timeline once the day has a timed task. Tasks are placed in list order (starred first), each in the earliest gap from now that holds its estimate, on 5-minute marks, up to the wrap-up time or 10 PM when none is set. A task without an estimate gets 30 minutes. Timed tasks, routines and calendar events stay where they are. Tasks that don’t fit stay untimed and the message says how many. Undo puts everything back. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 167,
+    date: '2026-12-03',
+    title: 'Short timeline blocks show their name',
+    description:
+      'On the timeline, a block too narrow to hold its task’s name, which is common on a phone, now has the name written just after it, in the free time before the next block in its row. Long names are shortened with an ellipsis, and nothing is written when there is no room. The “+” for planning into that free time moves to the end of the gap, or is hidden when the name needs the space; the gap can still be tapped. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
