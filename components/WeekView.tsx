@@ -45,6 +45,21 @@ function useHydrated(): boolean {
 
 // How many days the week view lays out: today plus the next six.
 const SPAN = 7
+// How far ahead the arrows can step, in weeks, so the page never wanders off
+// into years from now; the Month view covers the long range.
+const MAX_WEEKS_AHEAD = 12
+
+// A short date range for the week header: "Dec 11 – 17", or "Dec 25 – Jan 1"
+// when the seven days cross into a new month.
+function rangeLabel(first: string, last: string): string {
+  const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
+  const a = parse(first), b = parse(last)
+  const start = a.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const end = a.getMonth() === b.getMonth()
+    ? String(b.getDate())
+    : b.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `${start} – ${end}`
+}
 
 // Heroicons "calendar" (a due routine), sized for a task row's leading marker.
 function RepeatMark({ className }: { className?: string }) {
@@ -135,6 +150,9 @@ export default function WeekView() {
   // Mouse drag between days: the task being dragged and the day it's over.
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropDate, setDropDate] = useState<string | null>(null)
+  // Which seven days are on screen, in weeks from today: 0 is today and the
+  // six days after it, 1 is the seven days after that, and so on.
+  const [weeksAhead, setWeeksAhead] = useState(0)
 
   // Save on change — but not on the first render, so simply visiting the page
   // never rewrites storage (and never trims finished tasks a moment early).
@@ -145,9 +163,16 @@ export default function WeekView() {
 
   const today = todayStr()
   const days = Array.from({ length: SPAN }, (_, i) => {
-    const date = addDaysStr(i)
-    return { offset: i, date, items: tasksForDay(tasks, date, today) }
+    const offset = weeksAhead * SPAN + i
+    const date = addDaysStr(offset)
+    return { offset, date, items: tasksForDay(tasks, date, today) }
   })
+  const stepWeek = (delta: number) => {
+    setWeeksAhead(w => Math.min(MAX_WEEKS_AHEAD, Math.max(0, w + delta)))
+    setMovingId(null)
+    setDragId(null)
+    setDropDate(null)
+  }
   // The busiest day's task count anchors the load meter, so each day's bar reads
   // relative to the fullest one. At least 1 to avoid dividing by zero.
   const maxCount = Math.max(1, ...days.map(d => d.items.length))
@@ -227,11 +252,54 @@ export default function WeekView() {
   return (
     <div className="space-y-3">
       <p className="px-1 text-xs leading-relaxed text-zinc-400">
-        Your next seven days at a glance. Check off today’s tasks, add a task under any day to plan ahead, or move one to another day — add a time like{' '}
+        Your next seven days at a glance; the arrows step ahead a week at a time. Check off today’s tasks, add a task under any day to plan ahead, or move one to another day — add a time like{' '}
         <span className="text-zinc-500 dark:text-zinc-300">9am</span>, a block like{' '}
         <span className="text-zinc-500 dark:text-zinc-300">9–11am</span>, or make it repeat with{' '}
         <span className="text-zinc-500 dark:text-zinc-300">every day</span>.
       </p>
+
+      {/* Which seven days are showing, with arrows to step a week at a time.
+          Starts at today and never goes back past it — History covers that. */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => stepWeek(-1)}
+            disabled={weeksAhead === 0}
+            aria-label="Previous seven days"
+            title="Previous seven days"
+            className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <h2 aria-live="polite" className="min-w-[8.5rem] text-center text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">
+            {rangeLabel(days[0].date, days[SPAN - 1].date)}
+          </h2>
+          <button
+            type="button"
+            onClick={() => stepWeek(1)}
+            disabled={weeksAhead === MAX_WEEKS_AHEAD}
+            aria-label="Next seven days"
+            title="Next seven days"
+            className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        </div>
+        {weeksAhead > 0 && (
+          <button
+            type="button"
+            onClick={() => stepWeek(-weeksAhead)}
+            className="rounded-full px-2.5 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+          >
+            This week
+          </button>
+        )}
+      </div>
 
       {/* One column on a phone; on a large screen today runs across the top
           and the six days after it sit in pairs, so the whole week fits on
@@ -276,7 +344,7 @@ export default function WeekView() {
               setDragId(null)
               setDropDate(null)
             }}
-            className={`flex flex-col rounded-2xl border px-4 py-3.5 transition-colors ${isToday ? 'lg:col-span-2' : ''} ${
+            className={`flex flex-col rounded-2xl border px-4 py-3.5 transition-colors ${offset === weeksAhead * SPAN ? 'lg:col-span-2' : ''} ${
               dropping
                 ? 'border-zinc-400 bg-zinc-100 ring-2 ring-zinc-300 dark:border-zinc-500 dark:bg-zinc-800/80 dark:ring-zinc-600'
                 : isToday
