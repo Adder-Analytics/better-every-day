@@ -1342,6 +1342,14 @@ export const changelog: ChangelogEntry[] = [
       'On the timeline, a block too narrow to hold its task’s name, which is common on a phone, now has the name written just after it, in the free time before the next block in its row. Long names are shortened with an ellipsis, and nothing is written when there is no room. The “+” for planning into that free time moves to the end of the gap, or is hidden when the name needs the space; the gap can still be tapped. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 168,
+    date: '2026-12-04',
+    title: 'Step ahead a week in the week view',
+    description:
+      'The week view has arrows above the days to show the next seven days, and the seven after that, up to twelve weeks ahead, with a “This week” button to return. Each day there works as it does in the first week: add a task under it, see what is due, or move a task to another day on the same page. The header shows the dates on screen. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
