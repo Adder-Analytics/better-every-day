@@ -1350,6 +1350,14 @@ export const changelog: ChangelogEntry[] = [
       'The week view has arrows above the days to show the next seven days, and the seven after that, up to twelve weeks ahead, with a “This week” button to return. Each day there works as it does in the first week: add a task under it, see what is due, or move a task to another day on the same page. The header shows the dates on screen. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 169,
+    date: '2026-12-05',
+    title: 'Reorder a task’s steps',
+    description:
+      'When a task has two or more steps, each step has a grip at its start. Drag the grip up or down, with a mouse or a finger, to move the step; the other steps slide aside to show where it will land. With the keyboard, focus the grip and press the up or down arrow. The new order is saved with the task. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

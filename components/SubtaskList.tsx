@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Subtask } from '@/lib/planner'
 import { newSubtask } from '@/lib/planner'
 
@@ -52,6 +52,72 @@ export default function SubtaskList({ subtasks, editable, onChange, autoFocusAdd
 
   const remove = (id: string) => onChange(subtasks.filter(s => s.id !== id))
 
+  // Reordering. The grip at the start of each step is a pointer handle (mouse,
+  // pen or touch) and a button: drag it up or down, or focus it and press the
+  // arrow keys. While dragging, the step stays where it is in the data and the
+  // list previews the drop slot; the move is committed once on release.
+  const listRef = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ id: string; from: number; to: number; dy: number; rowH: number } | null>(null)
+  const dragStart = useRef<{ y: number; tops: number[] } | null>(null)
+  const gripRefs = useRef(new Map<string, HTMLButtonElement>())
+  const canReorder = editable && subtasks.length > 1
+
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= subtasks.length || to === from) return
+    const next = subtasks.slice()
+    const [item] = next.splice(from, 1)
+    next.splice(to, 0, item)
+    onChange(next)
+  }
+
+  const onGripDown = (e: PointerEvent<HTMLButtonElement>, index: number, id: string) => {
+    if (!canReorder || (e.pointerType === 'mouse' && e.button !== 0)) return
+    // Keep the press from starting the row's own drag, swipe or text selection.
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-step-row]') ?? [])
+    const tops = rows.map(r => r.getBoundingClientRect().top + r.offsetHeight / 2)
+    dragStart.current = { y: e.clientY, tops }
+    setDrag({ id, from: index, to: index, dy: 0, rowH: rows[index]?.offsetHeight ?? 20 })
+  }
+
+  const onGripMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const start = dragStart.current
+    if (!drag || !start) return
+    const dy = e.clientY - start.y
+    const center = start.tops[drag.from] + dy
+    // The drop slot is the number of other steps whose middle sits above the
+    // dragged step's middle.
+    let to = 0
+    start.tops.forEach((t, i) => { if (i !== drag.from && t < center) to++ })
+    setDrag({ ...drag, dy, to })
+  }
+
+  const endDrag = () => {
+    if (drag) move(drag.from, drag.to)
+    dragStart.current = null
+    setDrag(null)
+  }
+
+  const onGripKey = (e: KeyboardEvent<HTMLButtonElement>, index: number, id: string) => {
+    const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+    if (!delta) return
+    e.preventDefault()
+    e.stopPropagation()
+    move(index, index + delta)
+    requestAnimationFrame(() => gripRefs.current.get(id)?.focus())
+  }
+
+  // How far each non-dragged row shifts to open the drop slot.
+  const shiftFor = (index: number): number => {
+    if (!drag || index === drag.from) return 0
+    const h = drag.rowH
+    if (drag.from < drag.to && index > drag.from && index <= drag.to) return -h
+    if (drag.from > drag.to && index >= drag.to && index < drag.from) return h
+    return 0
+  }
+
   const add = () => {
     const text = addText.trim()
     if (!text) return
@@ -79,9 +145,47 @@ export default function SubtaskList({ subtasks, editable, onChange, autoFocusAdd
   }
 
   return (
-    <div className="mt-2 ml-11 mr-1 space-y-0.5">
-      {subtasks.map(s => (
-        <div key={s.id} className="group/sub flex items-center gap-2">
+    <div ref={listRef} className={`mt-2 mr-1 ${canReorder ? 'ml-4' : 'ml-11'}`}>
+      {subtasks.map((s, index) => {
+        const dragging = drag?.id === s.id
+        const shift = dragging ? drag.dy : shiftFor(index)
+        return (
+        <div
+          key={s.id}
+          data-step-row
+          style={shift || dragging ? { transform: `translateY(${shift}px)` } : undefined}
+          className={`group/sub relative flex items-center gap-2 py-px ${
+            dragging
+              ? 'z-10 rounded-md bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700'
+              : drag ? 'transition-transform duration-150' : ''
+          }`}
+        >
+          {canReorder && (
+            <button
+              ref={el => { if (el) gripRefs.current.set(s.id, el); else gripRefs.current.delete(s.id) }}
+              type="button"
+              onPointerDown={e => onGripDown(e, index, s.id)}
+              onPointerMove={onGripMove}
+              onPointerUp={endDrag}
+              onPointerCancel={() => { dragStart.current = null; setDrag(null) }}
+              onKeyDown={e => onGripKey(e, index, s.id)}
+              aria-label={`Move step ${index + 1} of ${subtasks.length}. Drag, or use the up and down arrow keys`}
+              title="Drag to reorder"
+              style={{ touchAction: 'none' }}
+              className={`-my-1 flex h-6 w-5 flex-shrink-0 cursor-grab items-center justify-center rounded text-zinc-300 transition-colors hover:text-zinc-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 active:cursor-grabbing dark:text-zinc-600 dark:hover:text-zinc-400 ${
+                dragging ? 'text-zinc-500 dark:text-zinc-400' : ''
+              }`}
+            >
+              <svg className="h-3 w-2" fill="currentColor" viewBox="0 0 8 14" aria-hidden="true">
+                <circle cx="2" cy="2" r="1.2" />
+                <circle cx="6" cy="2" r="1.2" />
+                <circle cx="2" cy="7" r="1.2" />
+                <circle cx="6" cy="7" r="1.2" />
+                <circle cx="2" cy="12" r="1.2" />
+                <circle cx="6" cy="12" r="1.2" />
+              </svg>
+            </button>
+          )}
           <button
             onClick={() => editable && toggle(s.id)}
             disabled={!editable}
@@ -131,10 +235,11 @@ export default function SubtaskList({ subtasks, editable, onChange, autoFocusAdd
             </button>
           )}
         </div>
-      ))}
+        )
+      })}
 
       {editable && (
-        <div className="flex items-center gap-2 pt-0.5">
+        <div className={`flex items-center gap-2 pt-0.5 ${canReorder ? 'pl-7' : ''}`}>
           <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center text-zinc-300 dark:text-zinc-600">
             <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
