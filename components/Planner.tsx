@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, fitIntoDay, FIT_DEFAULT_MIN, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
+import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, fitIntoDay, FIT_DEFAULT_MIN, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, stepsOn, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
 import { useHour12, isHour12, timeFormatStore } from '@/lib/timeformat'
 import { useWeekStart, weekStartStore } from '@/lib/weekstart'
 import { type FocusLog, loadFocusLog, addFocusSeconds, focusSeconds, daySeconds, formatFocus } from '@/lib/focuslog'
@@ -1387,8 +1387,12 @@ export default function Planner() {
 
   // Replace a task's checklist of steps. Stored as undefined when empty so a
   // task with no steps carries no subtasks field, keeping the saved shape clean.
+  // A routine's steps are dated today, so tomorrow they start unchecked.
   const setSubtasks = (id: string, subtasks: Subtask[]) => {
-    setTasks(prev => prev.map(t => (t.id === id ? { ...t, subtasks: subtasks.length ? subtasks : undefined } : t)))
+    const today = todayStr()
+    setTasks(prev => prev.map(t => (t.id === id
+      ? { ...t, subtasks: subtasks.length ? subtasks : undefined, stepsDate: t.repeat && subtasks.length ? today : undefined }
+      : t)))
   }
 
   // Deleting keeps the task around briefly so it can be undone — the toast's
@@ -1427,6 +1431,7 @@ export default function Planner() {
         completionTimes: undefined,
         count: undefined,
         countDate: undefined,
+        stepsDate: undefined,
         calendarUid: undefined,
         subtasks: src.subtasks?.map((s, i) => ({ ...s, id: `s${stamp}${i}`, done: false })),
       }
@@ -3172,7 +3177,7 @@ export default function Planner() {
                 worked through here rather than by leaving focus for the list. */}
             {focusTask.subtasks && focusTask.subtasks.length > 0 && (
               <FocusSteps
-                subtasks={focusTask.subtasks}
+                subtasks={stepsOn(focusTask)}
                 onChange={next => setSubtasks(focusTask.id, next)}
               />
             )}

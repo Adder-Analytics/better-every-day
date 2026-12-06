@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { type Task, formatDate, formatTime, formatTimeRange, formatDuration, formatPastDayLabel } from '@/lib/planner'
+import { type Task, formatDate, formatTime, formatTimeRange, formatDuration, formatPastDayLabel, stepsOn } from '@/lib/planner'
 import { useHour12 } from '@/lib/timeformat'
 import { stripTags, extractTags } from '@/lib/tags'
 import { loadDayFocus } from '@/lib/dayfocus'
@@ -47,7 +47,7 @@ function PrintRow({ task }: { task: Task }) {
         ? formatTimeRange(task.timeMin, task.estimateMin, hour12)
         : formatTime(task.timeMin, hour12)
       : null
-  const steps = task.subtasks ?? []
+  const steps = stepsOn(task)
   return (
     <li className="flex gap-2.5 break-inside-avoid py-[3px]">
       <span className="mt-[3px] flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-[3px] border border-neutral-500" aria-hidden="true">
