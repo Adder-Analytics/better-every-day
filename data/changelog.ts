@@ -1358,6 +1358,14 @@ export const changelog: ChangelogEntry[] = [
       'When a task has two or more steps, each step has a grip at its start. Drag the grip up or down, with a mouse or a finger, to move the step; the other steps slide aside to show where it will land. With the keyboard, focus the grip and press the up or down arrow. The new order is saved with the task. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 170,
+    date: '2026-12-06',
+    title: 'Routine steps reset each day',
+    description:
+      'Steps on a repeating task used to stay checked from one day to the next, so a checklist like a morning routine had to be unchecked by hand. Now a routine’s steps count only for the day they were checked: the next day they show unchecked, in the task list, in Focus mode and on the printed plan. Steps on one-off tasks stay checked as before. Steps already checked before this update stay checked until tomorrow. Stored data moves to version 24, which adds the date a routine’s steps were last changed.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

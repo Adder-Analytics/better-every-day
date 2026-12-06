@@ -120,6 +120,12 @@ export type Task = {
   // routine's count belongs to `countDate` only, so it starts fresh each day.
   count?: number
   countDate?: string
+  // The date (YYYY-MM-DD) a routine's checked steps belong to. A routine comes
+  // back fresh each day, and so do its steps: a step checked on another date
+  // reads as unchecked (see stepsOn), so a morning checklist starts clean each
+  // morning. Set whenever a routine's steps change; ignored on a one-off, whose
+  // steps stay checked until it's done.
+  stepsDate?: string
   // Added from a calendar file (.ics): the event's id, plus which occurrence it
   // is for a repeating event — so adding the same file again skips it. Its
   // presence also marks the task as an event: it happens on its day, so if it's
@@ -157,10 +163,13 @@ export function isCalendarEvent(t: Task): boolean {
 // v21: added an optional `waitingSince` (a Someday task waiting on someone).
 // v22: added an optional `countTarget`, `count` and `countDate` (counted tasks).
 // v23: added an optional `calendarUid` (events added from a calendar file).
+// v24: added an optional `stepsDate` (a routine's steps reset each day). On
+// loading older data, a routine's checked steps are dated today, so checks
+// made before the upgrade stay put until tomorrow.
 // Each version only adds optional fields (or a new repeat value old data never
 // used), so older stored data is already valid under the current shape —
-// loadPlanner reads v1–v23 alike.
-export const PLANNER_VERSION = 23
+// loadPlanner reads v1–v24 alike.
+export const PLANNER_VERSION = 24
 
 export type PlannerData = {
   version: typeof PLANNER_VERSION
@@ -352,6 +361,7 @@ function isTask(value: unknown): value is Task {
       (typeof t.countTarget === 'number' && Number.isInteger(t.countTarget) && t.countTarget >= 2 && t.countTarget <= 99)) &&
     (t.count === undefined || (typeof t.count === 'number' && Number.isInteger(t.count) && t.count >= 0)) &&
     (t.countDate === undefined || typeof t.countDate === 'string') &&
+    (t.stepsDate === undefined || typeof t.stepsDate === 'string') &&
     (t.calendarUid === undefined || typeof t.calendarUid === 'string')
   )
 }
@@ -1201,9 +1211,9 @@ export function loadPlanner(): PlannerData {
     // (every-N-days routines), v13 (task deadlines), v14 (yearly routines),
     // v15 (paused routines), v16 (routine end dates), v17 (completion times)
     // v18 (times-a-week routines), v19 (monthly-by-weekday routines), v20
-    // (after-done routines), v21 (waiting tasks), v22 (counted tasks) and v23 (calendar events) only add optional fields (or a repeat value old data never used), so every
+    // (after-done routines), v21 (waiting tasks), v22 (counted tasks), v23 (calendar events) and v24 (daily routine steps) only add optional fields (or a repeat value old data never used), so every
     // version's tasks load cleanly into the current shape.
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].includes(data.version as number) || !Array.isArray(data.tasks)) return empty
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].includes(data.version as number) || !Array.isArray(data.tasks)) return empty
     const cutoff = daysAgoStr(COMPLETED_RETENTION_DAYS)
     const tasks = data.tasks
       .filter(isTask)
@@ -1212,6 +1222,15 @@ export function loadPlanner(): PlannerData {
       // would cap every streak at the retention window. (History and the
       // weekly chart window their own views at render time.)
       .filter(t => !agedOut(t, cutoff))
+    // Before v24 a routine's steps had no date. Date any checked ones today so
+    // they read as they did; from tomorrow they start fresh like the routine.
+    if ((data.version as number) < 24) {
+      const today = todayStr()
+      return {
+        version: PLANNER_VERSION,
+        tasks: tasks.map(t => (t.repeat && t.stepsDate === undefined && t.subtasks?.some(s => s.done) ? { ...t, stepsDate: today } : t)),
+      }
+    }
     return { version: PLANNER_VERSION, tasks }
   } catch {
     return empty
@@ -1446,10 +1465,21 @@ export function newSubtask(text: string): Subtask {
   return { id: `s${Date.now()}${Math.random().toString(36).slice(2, 6)}`, text, done: false }
 }
 
+// A task's steps as they stand on `date`. A routine's checks belong to the day
+// they were made (`stepsDate`), so on any other day its steps read unchecked; a
+// one-off's steps are returned as stored. (A routine turned into a one-off
+// keeps its stepsDate until its steps next change, so old checks don't return.)
+export function stepsOn(task: Task, date: string = todayStr()): Subtask[] {
+  const subs = task.subtasks ?? []
+  const daily = task.repeat !== undefined || task.stepsDate !== undefined
+  if (!daily || task.stepsDate === date || !subs.some(s => s.done)) return subs
+  return subs.map(s => (s.done ? { ...s, done: false } : s))
+}
+
 // How many of a task's steps are done, and how many there are. Zero total means
 // the task has no checklist. Used for the progress pill on a task row.
-export function subtaskProgress(task: Task): { done: number; total: number } {
-  const subs = task.subtasks ?? []
+export function subtaskProgress(task: Task, date: string = todayStr()): { done: number; total: number } {
+  const subs = stepsOn(task, date)
   return { done: subs.filter(s => s.done).length, total: subs.length }
 }
 
