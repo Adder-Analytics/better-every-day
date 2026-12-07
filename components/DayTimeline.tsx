@@ -28,6 +28,23 @@ const INSIDE_LABEL_MIN_PX = 40
 // clear at its end for an open slot's "+" when there's enough to spare.
 const OUTSIDE_LABEL_MIN_PX = 22
 const SLOT_GLYPH_PX = 20
+// Padding around a title written inside a block: its left inset, and the right
+// inset, which is wider when the block has a length grip at its end.
+const INSIDE_PAD_LEFT_PX = 6
+const INSIDE_PAD_RIGHT_PX = 4
+const INSIDE_PAD_GRIP_PX = 12
+
+// Width in px of a title as the timeline draws it (10px, medium weight), so a
+// block can tell whether the whole name fits inside it. Measured on a shared
+// canvas in the page's own font; falls back to an average glyph width.
+let measureCtx: CanvasRenderingContext2D | null | undefined
+function titleWidth(text: string): number {
+  if (measureCtx === undefined) {
+    measureCtx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+    if (measureCtx) measureCtx.font = `500 10px ${getComputedStyle(document.body).fontFamily}`
+  }
+  return measureCtx ? measureCtx.measureText(text).width : text.length * 5.5
+}
 
 // Only offer an open stretch as plannable once it's at least this wide, so a
 // sliver between two back-to-back blocks never sprouts a tap target.
@@ -286,8 +303,8 @@ export default function DayTimeline({
     }
   }
 
-  // Titles for blocks too short to hold one (common on a phone, where an hour
-  // is only a few dozen px): written just past the block's end, in its lane,
+  // Titles for blocks too short to hold them in full (common on a phone, where
+  // an hour is only a few dozen px): written just past the block's end, in its lane,
   // reaching no further than the next block in that lane or the bar's end. A
   // "+" for the open time there moves to the far end when the room allows, or
   // steps aside (the slot stays tappable) when the title needs the space.
@@ -300,15 +317,23 @@ export default function DayTimeline({
       const drawEnd = Math.max(task.timeMin + (task.estimateMin ?? MIN_BLOCK), task.timeMin + MIN_BLOCK)
       const leftPx = px(pct(task.timeMin))
       const widthPx = Math.max(8, px(pct(drawEnd) - pct(task.timeMin)))
-      if (widthPx >= INSIDE_LABEL_MIN_PX) continue
+      const title = stripTags(task.text)
+      const textW = titleWidth(title)
+      const insideRoom = widthPx - INSIDE_PAD_LEFT_PX - (onResize && !task.done ? INSIDE_PAD_GRIP_PX : INSIDE_PAD_RIGHT_PX)
+      const fitsInside = widthPx >= INSIDE_LABEL_MIN_PX && textW <= insideRoom
+      if (fitsInside) continue
       const nextStart = placed
         .filter(o => o.lane === lane && o.task.id !== task.id && o.task.timeMin > task.timeMin)
         .reduce((m, o) => Math.min(m, o.task.timeMin), end)
       const x = leftPx + widthPx + 4
       const room = px(pct(nextStart)) - x - 4
       if (room < OUTSIDE_LABEL_MIN_PX) continue
-      const maxW = room - SLOT_GLYPH_PX >= OUTSIDE_LABEL_MIN_PX ? room - SLOT_GLYPH_PX : room
-      outsideLabels.push({ id: task.id, title: stripTags(task.text), done: task.done, lane, x, maxW })
+      // The slot's "+" keeps its place only when the whole title fits beside it.
+      const maxW = room - SLOT_GLYPH_PX >= textW ? room - SLOT_GLYPH_PX : room
+      // A block wide enough for a few letters keeps its title inside unless the
+      // free time after it shows clearly more of the name (or all of it).
+      if (widthPx >= INSIDE_LABEL_MIN_PX && maxW < textW && maxW < insideRoom + 16) continue
+      outsideLabels.push({ id: task.id, title, done: task.done, lane, x, maxW: Math.min(maxW, Math.ceil(textW) + 2) })
     }
   }
   // How an open slot shares its space with an outside title: untouched, its
@@ -446,9 +471,11 @@ export default function DayTimeline({
               >
                 {/* The title, written in when the block is wide enough to hold a
                     few letters; narrower blocks stay plain shapes. */}
-                <span className="hidden min-w-0 truncate pr-1 pl-1.5 text-left text-[10px] leading-none font-medium @min-[2.5rem]:block">
-                  {title}
-                </span>
+                {!outsideLabels.some(l => l.id === task.id) && (
+                  <span className={`hidden min-w-0 truncate pl-1.5 text-left text-[10px] leading-none font-medium @min-[2.5rem]:block ${resizable ? 'pr-3' : 'pr-1'}`}>
+                    {title}
+                  </span>
+                )}
                 {/* The end handle: drag it to change how long the task takes. A
                     short grip line shows it's there without needing a hover;
                     hidden on blocks too narrow to also leave room to grab the
