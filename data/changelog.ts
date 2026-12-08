@@ -1374,6 +1374,14 @@ export const changelog: ChangelogEntry[] = [
       'On the timeline, a block that was wide enough for a few letters but not its whole task name showed a clipped name, with the length grip drawn over its last letters. Now each name is measured: if it doesn’t fit inside its block and the free time after the block shows all of it, or clearly more of it, the name is written there instead. A name written inside a block no longer runs under the grip. When a name after a block would be cut short, the “+” for that free time is hidden to make room; the free time can still be tapped. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 172,
+    date: '2026-12-08',
+    title: 'Take a short break after a focus block',
+    description:
+      'When a Focus mode timer block ends, the main button now offers a 5-minute break that starts right away; “Start again” is still beside it. During a break the ring shows the time left, it can be paused, and “Skip break” starts the next block at once. When the break ends, one tap starts the next block at the same length. Break time is not counted as focused time. If the tab is in the background and notifications are allowed, the end of a break sends a notification too. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
