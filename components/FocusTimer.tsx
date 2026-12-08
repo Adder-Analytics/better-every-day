@@ -16,6 +16,9 @@ import { formatFocus } from '@/lib/focuslog'
 // set, so the timer defaults to how long you thought the task would take.
 const PRESETS = [15, 25, 50]
 const DEFAULT_MIN = 25
+// The short rest offered when a focus block ends. Break time is never counted
+// as focused time.
+const BREAK_MIN = 5
 
 // mm:ss from a whole number of seconds. Minutes aren't capped at 60 — a 90-minute
 // block reads "90:00" — since a focus block is a duration, not a clock time.
@@ -27,7 +30,7 @@ function mmss(totalSec: number): string {
 
 // A ring that empties as the block runs down. SVG so the arc animates smoothly
 // and stays crisp at any size; the countdown sits in the middle.
-function Ring({ fraction, children, done, size = 176 }: { fraction: number; children: React.ReactNode; done: boolean; size?: number }) {
+function Ring({ fraction, children, done, rest = false, size = 176 }: { fraction: number; children: React.ReactNode; done: boolean; rest?: boolean; size?: number }) {
   const stroke = 6
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
@@ -52,7 +55,7 @@ function Ring({ fraction, children, done, size = 176 }: { fraction: number; chil
           strokeDasharray={c}
           strokeDashoffset={c * (1 - fraction)}
           className={`transition-[stroke-dashoffset] duration-500 ease-linear motion-reduce:transition-none ${
-            done ? 'stroke-emerald-500' : 'stroke-zinc-900 dark:stroke-white'
+            done ? 'stroke-emerald-500' : rest ? 'stroke-emerald-500/60' : 'stroke-zinc-900 dark:stroke-white'
           }`}
         />
       </svg>
@@ -85,6 +88,8 @@ export default function FocusTimer({
   const [durationMin, setDurationMin] = useState(initialMin)
   const [remaining, setRemaining] = useState(initialMin * 60)
   const [running, setRunning] = useState(false)
+  // Whether the countdown is a focus block or the short break after one.
+  const [mode, setMode] = useState<'focus' | 'break'>('focus')
   // The wall-clock moment the block should end, so a backgrounded tab catches up
   // on return instead of drifting by the missed ticks.
   const endRef = useRef<number | null>(null)
@@ -104,7 +109,10 @@ export default function FocusTimer({
 
   useEffect(() => {
     if (!running) return
-    runStartRef.current = Date.now()
+    // Only focus blocks count toward the day's focus record; a break runs the
+    // same countdown but banks nothing.
+    const counting = mode === 'focus'
+    runStartRef.current = counting ? Date.now() : null
     const tick = () => {
       if (runStartRef.current != null) setSpanSec(Math.round((Date.now() - runStartRef.current) / 1000))
       if (endRef.current == null) return
@@ -117,7 +125,10 @@ export default function FocusTimer({
         // browser has already granted permission, so this never prompts.
         try {
           if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-            new Notification('Focus block done', { body: 'Time to take a break or start another.' })
+            new Notification(
+              counting ? 'Focus block done' : 'Break over',
+              { body: counting ? 'Time to take a break or start another.' : 'Ready for another focus block.' }
+            )
           }
         } catch {}
       }
@@ -139,12 +150,13 @@ export default function FocusTimer({
         }
       }
     }
-  }, [running])
+  }, [running, mode])
 
   // What the "focused today" line reads: the banked spans plus the one in flight.
-  const focusedTotal = accumSec + (running ? spanSec : 0)
+  const focusedTotal = accumSec + (running && mode === 'focus' ? spanSec : 0)
 
-  const total = durationMin * 60
+  const onBreak = mode === 'break'
+  const total = (onBreak ? BREAK_MIN : durationMin) * 60
   const done = remaining === 0
   const idle = !running && remaining === total
   const fraction = total > 0 ? remaining / total : 0
@@ -163,7 +175,25 @@ export default function FocusTimer({
   const reset = useCallback(() => {
     setRunning(false)
     endRef.current = null
+    setMode('focus')
     setRemaining(durationMin * 60)
+  }, [durationMin])
+
+  // Start the short break straight away — it's offered once a block ends, so a
+  // second tap to start it would only be friction.
+  const startBreak = useCallback(() => {
+    endRef.current = Date.now() + BREAK_MIN * 60 * 1000
+    setMode('break')
+    setRemaining(BREAK_MIN * 60)
+    setRunning(true)
+  }, [])
+
+  // Back to a fresh focus block at the chosen length, ready to start.
+  const nextBlock = useCallback(() => {
+    setMode('focus')
+    setRemaining(durationMin * 60)
+    endRef.current = Date.now() + durationMin * 60 * 1000
+    setRunning(true)
   }, [durationMin])
 
   const pick = useCallback((min: number) => {
@@ -181,16 +211,18 @@ export default function FocusTimer({
 
   return (
     <div className={`flex flex-col items-center border-t border-zinc-100 dark:border-zinc-800 ${compact ? 'mt-4 gap-3 pt-4' : 'mt-8 gap-5 pt-8'}`}>
-      <Ring fraction={done ? 1 : fraction} done={done} size={compact ? 128 : 176}>
+      <Ring fraction={done ? 1 : fraction} done={done} rest={onBreak} size={compact ? 128 : 176}>
         <span className={`${compact ? 'text-2xl' : 'text-3xl'} font-semibold tabular-nums text-zinc-900 dark:text-white`}>{mmss(remaining)}</span>
         <span className="mt-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-          {done ? 'Time’s up' : running ? 'Focusing' : idle ? 'Focus block' : 'Paused'}
+          {onBreak
+            ? done ? 'Break over' : running ? 'Break' : 'Break paused'
+            : done ? 'Time’s up' : running ? 'Focusing' : idle ? 'Focus block' : 'Paused'}
         </span>
       </Ring>
 
       {/* Duration presets — only while idle, so changing the block never yanks a
           running or paused timer out from under you. */}
-      {idle && (
+      {idle && !onBreak && (
         <div className="inline-flex rounded-full bg-zinc-100 dark:bg-zinc-800/80 p-0.5 text-xs font-medium">
           {options.map(min => (
             <button
@@ -213,13 +245,18 @@ export default function FocusTimer({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={done ? reset : running ? pause : start}
+          onClick={done ? (onBreak ? nextBlock : startBreak) : running ? pause : start}
           className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-white px-5 py-2 text-sm font-medium text-white dark:text-zinc-900 hover:bg-zinc-700 dark:hover:bg-zinc-100 transition-colors"
         >
-          {done ? (
+          {done && onBreak ? (
             <>
-              <ResetIcon className="h-4 w-4" />
-              Start again
+              <PlayIcon className="h-4 w-4" />
+              Focus {durationMin}m
+            </>
+          ) : done ? (
+            <>
+              <CupIcon className="h-4 w-4" />
+              Take a {BREAK_MIN}m break
             </>
           ) : running ? (
             <>
@@ -233,7 +270,32 @@ export default function FocusTimer({
             </>
           )}
         </button>
-        {!idle && !done && (
+        {/* Once a block ends, the break is the suggestion; going again straight
+            away stays one tap off. During a break, skipping it starts the next
+            block now. */}
+        {done && !onBreak && (
+          <button
+            type="button"
+            onClick={reset}
+            title="Set up another focus block"
+            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+          >
+            <ResetIcon className="h-4 w-4" />
+            Start again
+          </button>
+        )}
+        {onBreak && !done && (
+          <button
+            type="button"
+            onClick={nextBlock}
+            title="End the break and start the next focus block"
+            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+          >
+            <ForwardIcon className="h-4 w-4" />
+            Skip break
+          </button>
+        )}
+        {!idle && !done && !onBreak && (
           <button
             type="button"
             onClick={reset}
@@ -267,6 +329,24 @@ function ClockIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  )
+}
+
+// Heroicons outline "forward" — skip the rest of a break.
+function ForwardIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 8.689c0-.864.933-1.406 1.683-.977l7.108 4.061a1.125 1.125 0 010 1.954l-7.108 4.061A1.125 1.125 0 013 16.811V8.69zM12.75 8.689c0-.864.933-1.406 1.683-.977l7.108 4.061a1.125 1.125 0 010 1.954l-7.108 4.061a1.125 1.125 0 01-1.683-.977V8.69z" />
+    </svg>
+  )
+}
+
+// A cup, drawn in the Heroicons outline style — the break suggestion.
+function CupIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 9.75h12v5.25a4.5 4.5 0 01-4.5 4.5h-3a4.5 4.5 0 01-4.5-4.5V9.75zM16.5 11.25h1.125a2.625 2.625 0 010 5.25H16.2M8.25 3.75v2.25M12 3.75v2.25" />
     </svg>
   )
 }
