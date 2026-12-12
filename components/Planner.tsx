@@ -3421,6 +3421,13 @@ export default function Planner() {
           )
         })
         if (showNowLine) nodes.splice(startedCount, 0, <NowLine key="now-line" min={nowMin} free={freeSlot} />)
+        // With carried-over groups above, today's own tasks get a heading too,
+        // so they don't read as part of the last carried-over day.
+        if (vCarryovers.length > 0 && nodes.length > 0) {
+          nodes.unshift(
+            <p key="today-heading" className="px-1 pt-2 text-xs font-medium text-zinc-400">Today</p>
+          )
+        }
         return nodes
       })()}
       {/* Wrap up the day — sweep the still-to-do tasks to tomorrow in one move,

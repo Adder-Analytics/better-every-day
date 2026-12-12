@@ -1382,6 +1382,14 @@ export const changelog: ChangelogEntry[] = [
       'When a Focus mode timer block ends, the main button now offers a 5-minute break that starts right away; “Start again” is still beside it. During a break the ring shows the time left, it can be paused, and “Skip break” starts the next block at once. When the break ends, one tap starts the next block at the same length. Break time is not counted as focused time. If the tab is in the background and notifications are allowed, the end of a break sends a notification too. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 173,
+    date: '2026-12-12',
+    title: 'Today’s tasks have their own heading',
+    description:
+      'When tasks carried over from earlier days are listed above today’s, the carried-over tasks sat under a day heading (“Wednesday”) and today’s tasks followed with no heading, so they looked like part of that earlier day. Today’s tasks now have a “Today” heading in that case. Nothing changes when there are no carried-over tasks. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
