@@ -305,45 +305,77 @@ export default function DayTimeline({
 
   // Titles for blocks too short to hold them in full (common on a phone, where
   // an hour is only a few dozen px): written just past the block's end, in its lane,
-  // reaching no further than the next block in that lane or the bar's end. A
-  // "+" for the open time there moves to the far end when the room allows, or
-  // steps aside (the slot stays tappable) when the title needs the space.
-  // Skipped when there's no room at all, so the bar never gets crowded text.
-  const outsideLabels: { id: string; title: string; done: boolean; lane: number; x: number; maxW: number }[] = []
+  // reaching no further than the next block in that lane or the bar's end. When
+  // that space can't show the whole name (a block near the bar's end, or one
+  // with another block right after it) and the free time before the block shows
+  // more of it, the title is written there instead, ending just before the block.
+  // A "+" for the open time beside a title moves to the slot's other end when the
+  // room allows, or steps aside (the slot stays tappable) when the title needs
+  // the space. Skipped when there's no room at all, so the bar never gets crowded text.
+  const outsideLabels: { id: string; title: string; done: boolean; lane: number; x: number; maxW: number; side: 'after' | 'before' }[] = []
   if (trackW > 0) {
     const px = (p: number) => (p / 100) * trackW
+    const blockEndPx = (t: TimelineTask) => {
+      const drawEnd = Math.max(t.timeMin + (t.estimateMin ?? MIN_BLOCK), t.timeMin + MIN_BLOCK)
+      const leftPx = px(pct(t.timeMin))
+      return leftPx + Math.max(8, px(pct(drawEnd) - pct(t.timeMin)))
+    }
     for (const { task, lane } of placed) {
       if (drag?.id === task.id) continue
-      const drawEnd = Math.max(task.timeMin + (task.estimateMin ?? MIN_BLOCK), task.timeMin + MIN_BLOCK)
       const leftPx = px(pct(task.timeMin))
-      const widthPx = Math.max(8, px(pct(drawEnd) - pct(task.timeMin)))
+      const widthPx = blockEndPx(task) - leftPx
       const title = stripTags(task.text)
       const textW = titleWidth(title)
       const insideRoom = widthPx - INSIDE_PAD_LEFT_PX - (onResize && !task.done ? INSIDE_PAD_GRIP_PX : INSIDE_PAD_RIGHT_PX)
       const fitsInside = widthPx >= INSIDE_LABEL_MIN_PX && textW <= insideRoom
       if (fitsInside) continue
-      const nextStart = placed
-        .filter(o => o.lane === lane && o.task.id !== task.id && o.task.timeMin > task.timeMin)
+      const others = placed.filter(o => o.lane === lane && o.task.id !== task.id)
+      // After the block: up to the next block in this lane, or the bar's end.
+      const nextStart = others
+        .filter(o => o.task.timeMin > task.timeMin)
         .reduce((m, o) => Math.min(m, o.task.timeMin), end)
-      const x = leftPx + widthPx + 4
-      const room = px(pct(nextStart)) - x - 4
-      if (room < OUTSIDE_LABEL_MIN_PX) continue
+      const afterX = leftPx + widthPx + 4
+      const afterRoom = px(pct(nextStart)) - afterX - 4
+      // Before the block: back to the end of the previous block in this lane
+      // (or the title already written after it), the now-line, or the bar's start.
+      const prevEnd = others
+        .filter(o => o.task.timeMin < task.timeMin)
+        .reduce((m, o) => Math.max(m, blockEndPx(o.task)), 0)
+      const prevLabelEnd = outsideLabels
+        .filter(l => l.lane === lane && l.side === 'after' && l.x < leftPx)
+        .reduce((m, l) => Math.max(m, l.x + l.maxW), 0)
+      // Kept clear of the now-line too, which is drawn over everything.
+      const nowPx = nowMin > start && nowMin < task.timeMin ? px(pct(nowMin)) + 4 : 0
+      const beforeRoom = leftPx - 4 - Math.max(prevEnd, prevLabelEnd, nowPx) - 4
       // The slot's "+" keeps its place only when the whole title fits beside it.
-      const maxW = room - SLOT_GLYPH_PX >= textW ? room - SLOT_GLYPH_PX : room
+      const fitW = (room: number) => (room - SLOT_GLYPH_PX >= textW ? room - SLOT_GLYPH_PX : room)
+      const afterW = fitW(afterRoom)
+      const beforeW = fitW(beforeRoom)
+      const side: 'after' | 'before' =
+        afterW >= textW || afterRoom >= beforeRoom ? 'after' : 'before'
+      const room = side === 'after' ? afterRoom : beforeRoom
+      if (room < OUTSIDE_LABEL_MIN_PX) continue
+      const maxW = side === 'after' ? afterW : beforeW
       // A block wide enough for a few letters keeps its title inside unless the
-      // free time after it shows clearly more of the name (or all of it).
+      // free time beside it shows clearly more of the name (or all of it).
       if (widthPx >= INSIDE_LABEL_MIN_PX && maxW < textW && maxW < insideRoom + 16) continue
-      outsideLabels.push({ id: task.id, title, done: task.done, lane, x, maxW: Math.min(maxW, Math.ceil(textW) + 2) })
+      const w = Math.min(maxW, Math.ceil(textW) + 2)
+      outsideLabels.push({ id: task.id, title, done: task.done, lane, x: side === 'after' ? afterX : leftPx - 4 - w, maxW: w, side })
     }
   }
   // How an open slot shares its space with an outside title: untouched, its
-  // "+" moved to the far end, or its "+" hidden where the title fills it.
-  const slotLabelFit = (slot: { left: number; width: number }): 'none' | 'end' | 'hidden' => {
+  // "+" moved to the far end (or the near end, for a title written at the
+  // slot's end), or its "+" hidden where the title fills it.
+  const slotLabelFit = (slot: { left: number; width: number }): 'none' | 'end' | 'start' | 'hidden' => {
     const s0 = (slot.left / 100) * trackW
     const s1 = ((slot.left + slot.width) / 100) * trackW
     const hit = outsideLabels.filter(l => l.x < s1 && l.x + l.maxW > s0)
     if (hit.length === 0) return 'none'
-    return hit.some(l => l.x + l.maxW > s1 - SLOT_GLYPH_PX) ? 'hidden' : 'end'
+    const after = hit.filter(l => l.side === 'after')
+    const before = hit.filter(l => l.side === 'before')
+    if (after.length && before.length) return 'hidden'
+    if (after.length) return after.some(l => l.x + l.maxW > s1 - SLOT_GLYPH_PX) ? 'hidden' : 'end'
+    return before.some(l => l.x < s0 + SLOT_GLYPH_PX) ? 'hidden' : 'start'
   }
 
   // Hour gridlines across the span; label a thinned-out set (≤ ~6) so a long day
@@ -386,7 +418,7 @@ export default function DayTimeline({
               aria-hidden="false"
               aria-label={`Plan a task at ${formatTime(slot.startMin, hour12)}`}
               title={`Plan a task at ${formatTime(slot.startMin, hour12)}`}
-              className={`group absolute inset-y-0 flex items-center ${labeled ? 'justify-end pr-1' : 'justify-center'} rounded-md border border-dashed border-transparent text-zinc-400 transition-colors hover:border-emerald-500/60 hover:bg-emerald-500/5 hover:text-emerald-600 focus:outline-none focus-visible:border-emerald-500/70 focus-visible:bg-emerald-500/5 dark:text-zinc-600 dark:hover:text-emerald-400 dark:focus-visible:text-emerald-400`}
+              className={`group absolute inset-y-0 flex items-center ${fit === 'start' ? 'justify-start pl-1' : labeled ? 'justify-end pr-1' : 'justify-center'} rounded-md border border-dashed border-transparent text-zinc-400 transition-colors hover:border-emerald-500/60 hover:bg-emerald-500/5 hover:text-emerald-600 focus:outline-none focus-visible:border-emerald-500/70 focus-visible:bg-emerald-500/5 dark:text-zinc-600 dark:hover:text-emerald-400 dark:focus-visible:text-emerald-400`}
               style={{ left: `${slot.left}%`, width: `${slot.width}%` }}
             >
               <span className={`items-center gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums ${fit === 'hidden' ? 'hidden' : 'inline-flex'}`}>
@@ -402,7 +434,7 @@ export default function DayTimeline({
             </button>
             )
           })}
-          {/* Titles of short blocks, written just after them. Decorative only:
+          {/* Titles of short blocks, written just beside them. Decorative only:
               the block itself carries the full label for screen readers, and
               taps pass through to the slot underneath. */}
           {outsideLabels.map(l => (
@@ -412,6 +444,8 @@ export default function DayTimeline({
               style={{
                 left: `${l.x}px`,
                 maxWidth: `${l.maxW}px`,
+                width: l.side === 'before' ? `${l.maxW}px` : undefined,
+                justifyContent: l.side === 'before' ? 'flex-end' : undefined,
                 top: `calc(${l.lane * laneH}% + 1px)`,
                 height: `calc(${laneH}% - 2px)`,
               }}
