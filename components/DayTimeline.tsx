@@ -389,8 +389,8 @@ export default function DayTimeline({
 
   return (
     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 pt-2.5 pb-2">
-      {/* The track. Gridlines sit behind, blocks in their lanes, the now-line on
-          top. Inset so blocks never touch the rounded corners. */}
+      {/* The track. Gridlines sit behind, then the now-line, then blocks in
+          their lanes, with the now dot on top. Inset so blocks never touch the rounded corners. */}
       <div ref={trackRef} className="relative h-11" aria-hidden="true">
         <div className="absolute inset-x-0 top-0 bottom-0">
           {/* Hour gridlines */}
@@ -453,12 +453,24 @@ export default function DayTimeline({
               <span className="truncate">{l.title}</span>
             </span>
           ))}
+          {/* The now-line. Drawn under the blocks, so it never runs through a
+              title: a block that spans now shows the time gone by as a fill
+              instead, with its edge at the now-line. */}
+          {nowInRange && (
+            <div
+              className="absolute inset-y-0 w-0.5 -translate-x-px rounded-full bg-emerald-500"
+              style={{ left: `${nowPct}%` }}
+            />
+          )}
           {/* Timed blocks */}
           {placed.map(({ task, lane }) => {
             const drawEnd = Math.max(task.timeMin + (task.estimateMin ?? MIN_BLOCK), task.timeMin + MIN_BLOCK)
             const left = pct(task.timeMin)
             const width = Math.max(0, pct(drawEnd) - left)
             const overdue = !task.done && task.timeMin < nowMin
+            // How far into the block now falls, as a share of its width, while
+            // it's underway — drawn as the elapsed fill.
+            const elapsed = nowMin > task.timeMin && nowMin < drawEnd ? ((nowMin - task.timeMin) / (drawEnd - task.timeMin)) * 100 : null
             // Tinted fills with a firmer left edge, so the title written inside
             // stays readable in both themes and the state still shows at a glance.
             const fill = task.done
@@ -503,10 +515,16 @@ export default function DayTimeline({
                   height: `calc(${laneH}% - 2px)`,
                 }}
               >
+                {elapsed != null && (
+                  <span
+                    className="pointer-events-none absolute inset-y-0 left-0 border-r border-emerald-500/70 bg-emerald-500/15 dark:bg-emerald-400/15"
+                    style={{ width: `${elapsed}%` }}
+                  />
+                )}
                 {/* The title, written in when the block is wide enough to hold a
                     few letters; narrower blocks stay plain shapes. */}
                 {!outsideLabels.some(l => l.id === task.id) && (
-                  <span className={`hidden min-w-0 truncate pl-1.5 text-left text-[10px] leading-none font-medium @min-[2.5rem]:block ${resizable ? 'pr-3' : 'pr-1'}`}>
+                  <span className={`relative hidden min-w-0 truncate pl-1.5 text-left text-[10px] leading-none font-medium @min-[2.5rem]:block ${resizable ? 'pr-3' : 'pr-1'}`}>
                     {title}
                   </span>
                 )}
@@ -544,10 +562,9 @@ export default function DayTimeline({
               </div>
             )
           })()}
-          {/* Now marker */}
+          {/* Now marker: the dot above the line, kept on top of everything. */}
           {nowInRange && (
             <div className="absolute top-0 bottom-0 z-10" style={{ left: `${nowPct}%` }}>
-              <div className="absolute inset-y-0 -left-px w-0.5 rounded-full bg-emerald-500" />
               <div className="absolute -top-1 -left-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900" />
             </div>
           )}

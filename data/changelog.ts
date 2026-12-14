@@ -1398,6 +1398,14 @@ export const changelog: ChangelogEntry[] = [
       'On the timeline, a block too short to hold its name wrote the name in the free time after it, and showed no name when that space was too small, such as for a task near the end of the bar or one with another task right after it. The name is now written in the free time before the block, ending just before it, when that shows more of the name. Names written before a block stop short of the now-line. The “+” for that free time moves aside or is hidden to make room; the free time can still be tapped. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 175,
+    date: '2026-12-14',
+    title: 'The timeline shows how far into a block you are',
+    description:
+      'On the timeline, the now-line was drawn over everything, so when it passed through a block it ran across that block’s name. The line is now drawn behind the blocks. A block that is underway fills in the time already gone by, with a thin green edge at the current time, and its name is written on top. The dot above the line still marks now. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
