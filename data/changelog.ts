@@ -1406,6 +1406,14 @@ export const changelog: ChangelogEntry[] = [
       'On the timeline, the now-line was drawn over everything, so when it passed through a block it ran across that block’s name. The line is now drawn behind the blocks. A block that is underway fills in the time already gone by, with a thin green edge at the current time, and its name is written on top. The dot above the line still marks now. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 176,
+    date: '2026-12-15',
+    title: 'The add box shows which day you mean',
+    description:
+      'When a task typed in the add box landed on a day later this week, the preview under the box named only the weekday (“Friday”, “due Fri”), so a phrase like “next Friday” didn’t say which Friday it meant. The preview now adds the date (“Friday, Dec 18”, “due Fri, Dec 18”). The note shown after editing a task’s title does the same. Today, Tomorrow, and dates further out read as before. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
