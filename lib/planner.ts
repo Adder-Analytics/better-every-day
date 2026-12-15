@@ -262,6 +262,26 @@ export function formatDayLabel(dateStr: string): string {
     : date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
+// The add box's spelling of a day: like formatDayLabel, but a weekday name
+// close by also carries its date ("Friday, Dec 18"), so a phrase like "next
+// Friday" shows exactly which Friday it landed on before the task is added.
+export function formatDayLabelDated(dateStr: string): string {
+  const label = formatDayLabel(dateStr)
+  if (label.includes(' ') || label === 'Today' || label === 'Tomorrow') return label
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return `${label}, ${new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+}
+
+// A deadline as the add box previews it: formatDue's label, with the date added
+// when it reads as a bare weekday ("due Fri, Dec 18").
+export function formatDueDated(dueDate: string): string {
+  const due = formatDue(dueDate)
+  if (!due) return `due ${formatDayLabelDated(dueDate)}`
+  if (due.tone !== 'later' || /\d/.test(due.label)) return due.label
+  const [y, m, d] = dueDate.split('-').map(Number)
+  return `${due.label}, ${new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+}
+
 // How a task's deadline reads on its row, and how much attention it deserves:
 // 'overdue' once the day has passed, 'soon' on the day itself and the day
 // before, 'later' beyond that. The label stays short — a relative word close in
@@ -2616,7 +2636,7 @@ export function parseQuickAdd(input: string): QuickAdd {
   const schedule: QuickAddSchedule | undefined = repeat
     ? { kind: 'repeat', label: repeatLabel }
     : date
-      ? { kind: 'date', label: formatDayLabel(date) }
+      ? { kind: 'date', label: formatDayLabelDated(date) }
       : isSomeday
         ? { kind: 'someday', label: 'Someday' }
         : undefined
@@ -2719,7 +2739,7 @@ export function describeTitleEdit(a: QuickAdd, hour12 = true): string {
   if (a.timeMin != null && a.estimateMin) parts.push(formatTimeRange(a.timeMin, a.estimateMin, hour12))
   else if (a.timeMin != null) parts.push(formatTime(a.timeMin, hour12))
   else if (a.estimateMin) parts.push(formatDuration(a.estimateMin))
-  if (a.dueDate) parts.push(formatDue(a.dueDate)?.label ?? `due ${formatDayLabel(a.dueDate)}`)
+  if (a.dueDate) parts.push(formatDueDated(a.dueDate))
   if (a.priority) parts.push('starred')
   if (a.countTarget) parts.push(formatCountTarget(a.countTarget))
   return parts.join(' · ')
