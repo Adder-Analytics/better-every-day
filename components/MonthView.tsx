@@ -75,18 +75,27 @@ function ymd(y: number, m: number, d: number): string {
 // past one-off carried into today. Mirrors the week view.
 type DayTask = { task: Task; done: boolean; carriedFrom?: string }
 
-// Everything planned for a given date: routines due (and not rested) that day,
-// plus one-off tasks scheduled for it. Today also gathers the unfinished tasks
-// carried over from earlier days, since those are really today's load. Same
-// rule the week view uses, so the two agree on what a day holds.
+// Everything on a given date. Routines appear on the days they're due (and not
+// rested). A finished one-off sits on the day it was actually finished, so a
+// past day shows what got done then, and a task carried over and checked off
+// today shows on today. An unfinished one-off sits on its own day while that
+// day is today or later; once its day has passed it's carried into today (as on
+// the home page and in the week view), so it isn't listed twice. Calendar events
+// never carry: they stay on the day they happened.
 function tasksForDay(tasks: Task[], date: string, today: string): DayTask[] {
   const out: DayTask[] = []
   for (const t of tasks) {
     if (t.repeat) {
       if (isDueOn(t, date) && !isSkippedOn(t, date)) out.push({ task: t, done: isCompletedOn(t, date) })
-    } else if (!t.someday && t.createdDate === date) {
-      out.push({ task: t, done: t.done })
-    } else if (date === today && !t.someday && !isCalendarEvent(t) && t.createdDate < today && !t.done) {
+    } else if (t.done) {
+      if ((t.completedDate ?? t.createdDate) !== date) continue
+      if (t.someday && t.completedDate === undefined) continue
+      out.push({ task: t, done: true, carriedFrom: date === today && t.createdDate < today ? t.createdDate : undefined })
+    } else if (t.someday) {
+      continue
+    } else if (t.createdDate === date && (date >= today || isCalendarEvent(t))) {
+      out.push({ task: t, done: false })
+    } else if (date === today && !isCalendarEvent(t) && t.createdDate < today) {
       out.push({ task: t, done: false, carriedFrom: t.createdDate })
     }
   }
@@ -328,6 +337,22 @@ export default function MonthView() {
     const parsed = parseQuickAdd(text0)
     const { text, date: typedDate, repeat, repeatEvery, repeatDays, estimateMin, timeMin, dueDate, priority } = parsed
     if (!text) return
+    // On a day that's already gone by, the box logs something you did that day:
+    // it goes in as finished on that day, like "Log as already done" on the home
+    // page. Any schedule or deadline it named is dropped, since it has happened.
+    if (selected < today) {
+      const logged: Task = {
+        ...newTask(text, selected),
+        done: true,
+        completedDate: selected,
+        ...(estimateMin != null ? { estimateMin } : {}),
+        ...(timeMin != null ? { timeMin } : {}),
+        ...(priority ? { priority: true } : {}),
+      }
+      setTasks(prev => [...prev, logged])
+      setDraft('')
+      return
+    }
     const base = newTask(text, repeat ? routineStart(parsed, selected) : typedDate ?? selected)
     const task: Task = {
       ...base,
@@ -357,6 +382,7 @@ export default function MonthView() {
 
   const selItems = tasksForDay(tasks, selected, today)
   const selDue = dueByDay.get(selected) ?? []
+  const selDone = selItems.filter(i => i.done).length
   const [sy, sm, sd] = selected.split('-').map(Number)
   const selDate = new Date(sy, sm - 1, sd)
   const selLabel = selected === today
@@ -369,7 +395,8 @@ export default function MonthView() {
     <div className="space-y-3">
       <p className="px-1 text-xs leading-relaxed text-zinc-400">
         The whole month at a glance — scheduled tasks, routines, and deadlines. Tap a day to see or
-        add what falls on it, further out than the week view reaches. To reschedule a task, drag it
+        add what falls on it, further out than the week view reaches; a past day shows what you
+        finished on it. To reschedule a task, drag it
         onto another day, or tap Move next to it and then tap the day.
       </p>
 
@@ -452,6 +479,7 @@ export default function MonthView() {
           const picking = (movingId ?? dragId) != null
           const past = date < today
           const isDrop = dragId != null && dropDate === date && !past
+          const doneCount = items.filter(i => i.done).length
           return (
             <button
               key={date}
@@ -469,7 +497,11 @@ export default function MonthView() {
                 e.preventDefault()
                 if (dragId) moveTask(dragId, date)
               }}
-              aria-label={`${new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${items.length ? `, ${items.length} planned` : ''}${due.length ? `, ${due.length} due` : ''}`}
+              aria-label={`${new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${
+                past
+                  ? (doneCount ? `, ${doneCount} done` : '') + (items.length > doneCount ? `, ${items.length - doneCount} missed` : '')
+                  : items.length ? `, ${items.length} planned` : ''
+              }${due.length ? `, ${due.length} due` : ''}`}
               aria-pressed={isSel}
               className={`flex min-h-[3.25rem] min-w-0 flex-col items-center gap-1 rounded-xl border px-1 pt-1.5 pb-1 transition-colors lg:min-h-[6.5rem] lg:items-stretch lg:px-1.5 lg:text-left ${
                 picking && past ? 'opacity-40 ' : ''
@@ -491,7 +523,9 @@ export default function MonthView() {
                     ? 'font-bold text-emerald-600 dark:text-emerald-400'
                     : !inMonth
                       ? 'text-zinc-300 dark:text-zinc-700'
-                      : weekend
+                      : past
+                        ? 'font-medium text-zinc-400 dark:text-zinc-500'
+                        : weekend
                         ? 'font-medium text-zinc-400 dark:text-zinc-500'
                         : 'font-medium text-zinc-700 dark:text-zinc-200'
                 }`}
@@ -547,7 +581,13 @@ export default function MonthView() {
           <h3 className={`text-sm font-semibold ${selected === today ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-900 dark:text-white'}`}>
             {selLabel}
           </h3>
-          {selItems.length > 0 && (
+          {selItems.length > 0 && selected < today ? (
+            selDone > 0 && (
+              <span className="flex-shrink-0 text-xs tabular-nums text-zinc-400">
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selDone}</span> done
+              </span>
+            )
+          ) : selItems.length > 0 && (
             <span className="flex-shrink-0 text-xs tabular-nums text-zinc-400">
               {selItems.filter(i => !i.done).length > 0
                 ? <><span className="font-semibold text-zinc-600 dark:text-zinc-300">{selItems.filter(i => !i.done).length}</span> to do</>
@@ -614,7 +654,7 @@ export default function MonthView() {
                           </span>
                         )}
                         {carriedFrom && (
-                          <span className="text-[11px] text-amber-600/80 dark:text-amber-500/80">carried over</span>
+                          <span className={`text-[11px] ${done ? 'text-zinc-400' : 'text-amber-600/80 dark:text-amber-500/80'}`}>carried over</span>
                         )}
                         {task.dueDate && !task.repeat && (() => {
                           const d = formatDue(task.dueDate, selected)
@@ -669,7 +709,9 @@ export default function MonthView() {
             })}
           </ul>
         ) : (
-          <p className="mt-2.5 text-xs text-zinc-400 dark:text-zinc-500">Nothing planned yet.</p>
+          <p className="mt-2.5 text-xs text-zinc-400 dark:text-zinc-500">
+            {selected < today ? 'Nothing finished this day.' : 'Nothing planned yet.'}
+          </p>
         )}
 
         {moved && (
@@ -724,8 +766,8 @@ export default function MonthView() {
             if (e.key === 'Enter') { e.preventDefault(); addForDay() }
             if (e.key === 'Escape') setDraft('')
           }}
-          placeholder={`Add to ${selShort}…`}
-          aria-label={`Add a task to ${selLabel}`}
+          placeholder={selected < today ? `Log something done on ${selShort}…` : `Add to ${selShort}…`}
+          aria-label={selected < today ? `Log a finished task on ${selLabel}` : `Add a task to ${selLabel}`}
           className="mt-3 w-full rounded-lg border border-transparent bg-zinc-50 dark:bg-zinc-800/50 px-2.5 py-1.5 text-sm text-zinc-800 placeholder-zinc-400 transition-colors hover:border-zinc-200 focus:border-zinc-300 focus:bg-white focus:outline-none dark:text-zinc-100 dark:hover:border-zinc-700 dark:focus:border-zinc-600 dark:focus:bg-zinc-900"
         />
       </section>

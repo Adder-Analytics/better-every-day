@@ -1414,6 +1414,14 @@ export const changelog: ChangelogEntry[] = [
       'When a task typed in the add box landed on a day later this week, the preview under the box named only the weekday (“Friday”, “due Fri”), so a phrase like “next Friday” didn’t say which Friday it meant. The preview now adds the date (“Friday, Dec 18”, “due Fri, Dec 18”). The note shown after editing a task’s title does the same. Today, Tomorrow, and dates further out read as before. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 177,
+    date: '2026-12-16',
+    title: 'Past days in the month show what you finished',
+    description:
+      'In the month view, a finished task was listed on the day it was planned, not the day it was done, so a task carried over and checked off today showed up on an earlier day and not on today. An unfinished task from an earlier day was listed both on that day and on today. A finished task is now listed on the day it was finished, and an unfinished one from an earlier day is listed only on today, as on the home page and in the week view. Calendar events stay on their own day. Dates before today are drawn in a lighter color, a past day’s panel shows how many tasks were finished, and its add box logs a task as done on that day instead of adding a new to-do. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
