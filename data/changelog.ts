@@ -1422,6 +1422,14 @@ export const changelog: ChangelogEntry[] = [
       'In the month view, a finished task was listed on the day it was planned, not the day it was done, so a task carried over and checked off today showed up on an earlier day and not on today. An unfinished task from an earlier day was listed both on that day and on today. A finished task is now listed on the day it was finished, and an unfinished one from an earlier day is listed only on today, as on the home page and in the week view. Calendar events stay on their own day. Dates before today are drawn in a lighter color, a past day’s panel shows how many tasks were finished, and its add box logs a task as done on that day instead of adding a new to-do. Stored data is unchanged.',
     type: 'fix',
   },
+  {
+    day: 178,
+    date: '2026-12-17',
+    title: 'The now-line no longer runs through a name',
+    description:
+      'On the timeline, a name written in the free time after a short block was drawn under the now-line, so when that name reached past the current time the line ran through its letters. Names written beside a block are now drawn over the line, and where the line passes through one, the line breaks around the text. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

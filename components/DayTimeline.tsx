@@ -344,7 +344,7 @@ export default function DayTimeline({
       const prevLabelEnd = outsideLabels
         .filter(l => l.lane === lane && l.side === 'after' && l.x < leftPx)
         .reduce((m, l) => Math.max(m, l.x + l.maxW), 0)
-      // Kept clear of the now-line too, which is drawn over everything.
+      // Kept clear of the now-line too, so the name sits wholly before it.
       const nowPx = nowMin > start && nowMin < task.timeMin ? px(pct(nowMin)) + 4 : 0
       const beforeRoom = leftPx - 4 - Math.max(prevEnd, prevLabelEnd, nowPx) - 4
       // The slot's "+" keeps its place only when the whole title fits beside it.
@@ -386,11 +386,13 @@ export default function DayTimeline({
 
   const nowPct = pct(nowMin)
   const nowInRange = nowMin >= start && nowMin <= end
+  const nowPx = (nowPct / 100) * trackW
 
   return (
     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 pt-2.5 pb-2">
-      {/* The track. Gridlines sit behind, then the now-line, then blocks in
-          their lanes, with the now dot on top. Inset so blocks never touch the rounded corners. */}
+      {/* The track. Gridlines sit behind, then the now-line, then titles
+          written beside short blocks and the blocks in their lanes, with the
+          now dot on top. Inset so blocks never touch the rounded corners. */}
       <div ref={trackRef} className="relative h-11" aria-hidden="true">
         <div className="absolute inset-x-0 top-0 bottom-0">
           {/* Hour gridlines */}
@@ -434,9 +436,20 @@ export default function DayTimeline({
             </button>
             )
           })}
+          {/* The now-line. Drawn under the blocks, so it never runs through a
+              title: a block that spans now shows the time gone by as a fill
+              instead, with its edge at the now-line. */}
+          {nowInRange && (
+            <div
+              className="absolute inset-y-0 w-0.5 -translate-x-px rounded-full bg-emerald-500"
+              style={{ left: `${nowPct}%` }}
+            />
+          )}
           {/* Titles of short blocks, written just beside them. Decorative only:
               the block itself carries the full label for screen readers, and
-              taps pass through to the slot underneath. */}
+              taps pass through to the slot underneath. Drawn over the now-line;
+              a title the line passes through gets a backing in the card's color,
+              so the line breaks around the text instead of striking it. */}
           {outsideLabels.map(l => (
             <span
               key={`label-${l.id}`}
@@ -450,18 +463,17 @@ export default function DayTimeline({
                 height: `calc(${laneH}% - 2px)`,
               }}
             >
-              <span className="truncate">{l.title}</span>
+              <span
+                className={`truncate ${
+                  nowInRange && nowPx > l.x && nowPx < l.x + l.maxW
+                    ? 'rounded-[2px] bg-white ring-2 ring-white dark:bg-zinc-900 dark:ring-zinc-900'
+                    : ''
+                }`}
+              >
+                {l.title}
+              </span>
             </span>
           ))}
-          {/* The now-line. Drawn under the blocks, so it never runs through a
-              title: a block that spans now shows the time gone by as a fill
-              instead, with its edge at the now-line. */}
-          {nowInRange && (
-            <div
-              className="absolute inset-y-0 w-0.5 -translate-x-px rounded-full bg-emerald-500"
-              style={{ left: `${nowPct}%` }}
-            />
-          )}
           {/* Timed blocks */}
           {placed.map(({ task, lane }) => {
             const drawEnd = Math.max(task.timeMin + (task.estimateMin ?? MIN_BLOCK), task.timeMin + MIN_BLOCK)
