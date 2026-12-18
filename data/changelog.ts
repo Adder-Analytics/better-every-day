@@ -1430,6 +1430,14 @@ export const changelog: ChangelogEntry[] = [
       'On the timeline, a name written in the free time after a short block was drawn under the now-line, so when that name reached past the current time the line ran through its letters. Names written beside a block are now drawn over the line, and where the line passes through one, the line breaks around the text. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 179,
+    date: '2026-12-18',
+    title: 'Tapping a day in the month shows it',
+    description:
+      'In the month view, the selected day’s tasks are listed below the calendar, which on a phone is usually off screen, so tapping a day changed nothing you could see. When that list is out of view, tapping a day now scrolls the page until it shows. When the list is already in view, the page stays put. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
