@@ -236,6 +236,9 @@ export default function MonthView() {
   const [moved, setMoved] = useState<{ id: string; title: string; from: string; to: string } | null>(null)
   const movedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const navRef = useRef<HTMLDivElement>(null)
+  // The selected day's panel. On a phone it sits below the grid, often below
+  // the fold, so picking a day scrolls it up far enough to read.
+  const panelRef = useRef<HTMLElement>(null)
 
   // Save on change — but not on first render, so simply visiting never rewrites
   // storage (nor trims finished tasks a moment early). Same guard as elsewhere.
@@ -325,6 +328,21 @@ export default function MonthView() {
     if (m !== view.m || y !== view.y) setView({ y, m })
     setSelected(date)
     setDraft('')
+    revealPanel()
+  }
+
+  // Bring the day panel into view after a day is picked, but only when little
+  // or none of it is on screen — on a wide screen, or with the panel already
+  // showing, the page stays where it is.
+  const revealPanel = () => {
+    requestAnimationFrame(() => {
+      const el = panelRef.current
+      if (!el) return
+      const { top } = el.getBoundingClientRect()
+      if (top < window.innerHeight - 120) return
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+    })
   }
 
   // Add a task under the selected day. The day sets the default; a schedule
@@ -576,7 +594,7 @@ export default function MonthView() {
       </div>
 
       {/* Selected-day detail */}
-      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3.5">
+      <section ref={panelRef} className="scroll-mb-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3.5">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className={`text-sm font-semibold ${selected === today ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-900 dark:text-white'}`}>
             {selLabel}
