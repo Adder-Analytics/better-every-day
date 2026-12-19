@@ -1438,6 +1438,14 @@ export const changelog: ChangelogEntry[] = [
       'In the month view, the selected day’s tasks are listed below the calendar, which on a phone is usually off screen, so tapping a day changed nothing you could see. When that list is out of view, tapping a day now scrolls the page until it shows. When the list is already in view, the page stays put. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 180,
+    date: '2026-12-19',
+    title: 'The Add button moves aside as you scroll',
+    description:
+      'On a phone, the floating Add task button sat over the right edge of the task list, where each row keeps its menu and delete buttons, so it covered them on whichever row passed beneath it. The button now slides out of the way while you scroll down the page and comes back as soon as you scroll up. It still appears only while the add box is out of view, and tapping it works as before. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
