@@ -769,6 +769,37 @@ export default function Planner() {
     io.observe(addRowEl)
     return () => io.disconnect()
   }, [addRowEl])
+  // Whether the floating Add is tucked away because the page is being scrolled
+  // down. It sits over the right edge of the rows, where each one keeps its
+  // menu and delete buttons, so on a phone it would cover them on whichever
+  // row is passing beneath it. Scrolling down (reading on through the list)
+  // tucks it away; any scroll back up, or reaching the top, brings it back.
+  const [scrollTucked, setScrollTucked] = useState(false)
+  useEffect(() => {
+    let lastY = window.scrollY
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        // Clamped to the page, so a phone's rubber-band bounce past the bottom
+        // edge doesn't read as a scroll back up.
+        const max = document.documentElement.scrollHeight - window.innerHeight
+        const y = Math.min(Math.max(window.scrollY, 0), Math.max(max, 0))
+        const dy = y - lastY
+        // A small dead zone, so the bounce at a page edge or a finger's jitter
+        // doesn't flicker it.
+        if (Math.abs(dy) < 6) return
+        setScrollTucked(dy > 0 && y > 0)
+        lastY = y
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [])
   useEffect(() => {
     const isField = (el: EventTarget | null) =>
       el instanceof HTMLElement && (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select') || el.isContentEditable)
@@ -2855,7 +2886,7 @@ export default function Planner() {
         the tap, so a phone raises its keyboard) and then scrolls it into view.
         Steps aside for the bottom toasts and while a field is being typed in. */}
     {(() => {
-      const show = !!addRowEl && addOffscreen && !typing && deleted.length === 0 && !copied && !moved && !edited && listAdded === null && !bulk && !selectMode
+      const show = !!addRowEl && addOffscreen && !scrollTucked && !typing && deleted.length === 0 && !copied && !moved && !edited && listAdded === null && !bulk && !selectMode
       return (
         <button
           type="button"
