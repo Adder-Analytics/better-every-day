@@ -1446,6 +1446,14 @@ export const changelog: ChangelogEntry[] = [
       'On a phone, the floating Add task button sat over the right edge of the task list, where each row keeps its menu and delete buttons, so it covered them on whichever row passed beneath it. The button now slides out of the way while you scroll down the page and comes back as soon as you scroll up. It still appears only while the add box is out of view, and tapping it works as before. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 181,
+    date: '2026-12-20',
+    title: 'A time block shows its length once',
+    description:
+      'A task with a time and a length showed the block on its time chip (“10 – 11 AM”) and the same length again on a separate chip beside it (“1h”). The separate chip is no longer shown on a task that has a time; it still shows on untimed tasks with an estimate. The time chip’s menu has a new “Ends at” field for setting where the block ends, and “Change estimate” stays in the task’s menu. An end time at or before the start time is ignored. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

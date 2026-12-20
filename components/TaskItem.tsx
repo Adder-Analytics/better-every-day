@@ -788,7 +788,11 @@ export default function TaskItem({
     }
   }
 
-  const hasDetails = !!(waiting || upNextLabel || nowLabel || overdueLabel || conflictLabel || due || streak >= 2 || task.repeat || task.estimateMin || focusedSec >= 60 || hasSubtasks || countTarget > 0 || tags.length > 0 || task.calendarUid !== undefined)
+  // A timed task's chip already reads as a block ("10 – 11 AM"), so its length
+  // isn't repeated as a separate estimate pill; the block's end is set from the
+  // time chip's menu instead (and "Change estimate" stays in the task menu).
+  const showEstimate = !!task.estimateMin && task.timeMin == null
+  const hasDetails = !!(waiting || upNextLabel || nowLabel || overdueLabel || conflictLabel || due || streak >= 2 || task.repeat || showEstimate || focusedSec >= 60 || hasSubtasks || countTarget > 0 || tags.length > 0 || task.calendarUid !== undefined)
   // Opens the schedule menu (where the time lives) when editable.
   const timeChip = (where: string) =>
     task.timeMin != null && !editing && (
@@ -1158,7 +1162,7 @@ export default function TaskItem({
               )}
 
               {/* The estimate pill doubles as the opener for the estimate menu. */}
-              {task.estimateMin && (
+              {showEstimate && task.estimateMin && (
                 canEstimate && !task.done ? (
                   <button
                     onClick={() => setMenu(m => (m === 'estimate' ? null : 'estimate'))}
@@ -1883,6 +1887,22 @@ export default function TaskItem({
                 type="time"
                 defaultValue={task.timeMin != null ? toTimeInput(task.timeMin) : ''}
                 onChange={e => { const v = fromTimeInput(e.target.value); if (v != null) chooseTime(v) }}
+                className="w-[6.5rem] rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-300 focus:outline-none"
+              />
+            </label>
+          )}
+          {/* Where the block ends, so a timed task's length lives with its time.
+              Blocks stop at midnight, so an end at or before the start is ignored. */}
+          {canSetTime && canEstimate && task.timeMin != null && (
+            <label className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Ends at
+              <input
+                type="time"
+                defaultValue={task.estimateMin ? toTimeInput(Math.min(1439, task.timeMin + task.estimateMin)) : ''}
+                onChange={e => {
+                  const end = fromTimeInput(e.target.value)
+                  if (end != null && task.timeMin != null && end > task.timeMin) chooseEstimate(end - task.timeMin)
+                }}
                 className="w-[6.5rem] rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-300 focus:outline-none"
               />
             </label>
