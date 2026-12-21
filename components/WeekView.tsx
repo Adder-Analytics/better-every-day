@@ -384,14 +384,19 @@ export default function WeekView() {
             </div>
 
             {/* Load meter — each day's task count against the busiest day, so a
-                lopsided week (everything piled on one day) reads at a glance. */}
+                lopsided week (everything piled on one day) reads at a glance.
+                Within it, the finished share is filled in green, so today's bar
+                reads as done only once its tasks are. */}
             <div className="mt-2 h-1 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  isToday ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-600'
-                }`}
+                className="flex h-full overflow-hidden rounded-full bg-zinc-300 transition-[width] duration-500 dark:bg-zinc-600"
                 style={{ width: `${(items.length / maxCount) * 100}%` }}
-              />
+              >
+                <div
+                  className="h-full bg-emerald-500 transition-[width] duration-500"
+                  style={{ width: items.length ? `${((items.length - remaining) / items.length) * 100}%` : '0%' }}
+                />
+              </div>
             </div>
 
             {listed.length > 0 && (
