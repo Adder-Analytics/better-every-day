@@ -1454,6 +1454,14 @@ export const changelog: ChangelogEntry[] = [
       'A task with a time and a length showed the block on its time chip (“10 – 11 AM”) and the same length again on a separate chip beside it (“1h”). The separate chip is no longer shown on a task that has a time; it still shows on untimed tasks with an estimate. The time chip’s menu has a new “Ends at” field for setting where the block ends, and “Change estimate” stays in the task’s menu. An end time at or before the start time is ignored. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 182,
+    date: '2026-12-21',
+    title: 'Today’s bar in the week shows what’s done',
+    description:
+      'In the week view, each day has a bar whose length shows how many tasks it holds compared with the busiest day. Today’s bar was filled in solid green, so it looked finished even when nothing had been checked off. The bar keeps its length, and now only the share of that day’s tasks already done is green; the rest is gray, as on the other days. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
