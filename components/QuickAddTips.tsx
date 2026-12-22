@@ -24,6 +24,7 @@ const GROUPS: Group[] = [
       { example: 'Aug 20', does: 'a calendar date' },
       { example: '11/20', does: 'a date in numbers' },
       { example: 'on the 15th', does: 'that day of the month' },
+      { example: 'on Christmas', does: 'a holiday with a fixed date' },
       { example: 'in 3 days', does: 'a few days out' },
       { example: 'end of the month', does: 'its last day' },
       { example: 'next month', does: 'the 1st of next month' },

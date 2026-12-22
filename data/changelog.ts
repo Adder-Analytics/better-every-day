@@ -1462,6 +1462,14 @@ export const changelog: ChangelogEntry[] = [
       'In the week view, each day has a bar whose length shows how many tasks it holds compared with the busiest day. Today’s bar was filled in solid green, so it looked finished even when nothing had been checked off. The bar keeps its length, and now only the share of that day’s tasks already done is green; the rest is gray, as on the other days. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 183,
+    date: '2026-12-22',
+    title: 'Holidays work as dates',
+    description:
+      'The add box now reads holidays that fall on the same date every year: Christmas Eve, Christmas, Boxing Day, New Year’s Eve, New Year’s Day, Valentine’s Day, St. Patrick’s Day, the Fourth of July and Halloween. “Call mom on Christmas” schedules the task for December 25, and “by Halloween” or “due Valentine’s Day” sets a deadline. The holiday needs “on”, “by” or “due” in front of it, so a title like “Buy Christmas gifts” stays as typed. A date already past this year goes to next year. Holidays whose date moves, such as Easter or Thanksgiving, are not read. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
