@@ -1906,6 +1906,41 @@ function addMonthsStr(n: number, first = false): string {
   return `${y}-${String(m0 + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+// A trailing holiday that falls on the same date every year: "on Christmas",
+// "on New Year's Eve", "by Valentine's Day". It needs "on" before it, or "by"
+// / "due" (read as a deadline by parseTrailingDue), so a title that merely
+// names one ("Buy Christmas gifts", "Plan Halloween") stays as typed.
+// Holidays that move from year to year (Easter, Thanksgiving) are left out.
+const APOS = `['’]?`
+const HOLIDAYS: { re: string; month0: number; day: number }[] = [
+  { re: `(?:christmas|xmas)\\s+eve`, month0: 11, day: 24 },
+  { re: `(?:christmas|xmas)(?:\\s+day)?`, month0: 11, day: 25 },
+  { re: `boxing\\s+day`, month0: 11, day: 26 },
+  { re: `new\\s+year${APOS}s?${APOS}\\s+eve`, month0: 11, day: 31 },
+  { re: `new\\s+year${APOS}s?${APOS}(?:\\s+day)?`, month0: 0, day: 1 },
+  { re: `valentine${APOS}s?${APOS}(?:\\s+day)?`, month0: 1, day: 14 },
+  { re: `(?:st\\.?|saint)\\s+patrick${APOS}s?${APOS}(?:\\s+day)?`, month0: 2, day: 17 },
+  { re: `(?:the\\s+)?(?:fourth|4th)\\s+of\\s+july`, month0: 6, day: 4 },
+  { re: `halloween`, month0: 9, day: 31 },
+]
+const HOLIDAY_RES = HOLIDAYS.map(h => ({
+  ...h,
+  re: new RegExp(`\\s+(on\\s+)?${h.re}\\.?\\s*$`, 'i'),
+}))
+
+function parseTrailingHoliday(text: string): { text: string; date: string } | null {
+  for (const h of HOLIDAY_RES) {
+    const m = text.match(h.re)
+    if (!m) continue
+    const stripped = text.slice(0, m.index).trim()
+    // Without "on", only a deadline word may come before it ("by Christmas").
+    if (!m[1] && !/\b(?:by|due)$/i.test(stripped)) return null
+    const date = nextDateOnMonthDay(h.month0, h.day)
+    return stripped && date ? { text: stripped, date } : null
+  }
+  return null
+}
+
 // Strip a trailing day phrase ("tomorrow", "friday", "this weekend", "in 3
 // days", "next week", "in 2 weeks", "Aug 20", "20 August") and resolve it to an
 // absolute date. Returns null when nothing is recognized, or when stripping
@@ -1952,6 +1987,10 @@ function parseTrailingDate(text: string): { text: string; date: string } | null 
     const stripped = text.replace(IN_DAYS_RE, '').trim()
     if (stripped && n >= 1 && n <= 365) return { text: stripped, date: addDaysStr(n) }
   }
+
+  // A fixed-date holiday: "on Christmas", "by New Year's Eve".
+  const holiday = parseTrailingHoliday(text)
+  if (holiday) return holiday
 
   // A calendar date, either order ("Aug 20" or "20 Aug"). Both need a month
   // name, so a bare number is never mistaken for one; an impossible day leaves
