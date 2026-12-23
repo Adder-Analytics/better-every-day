@@ -1470,6 +1470,14 @@ export const changelog: ChangelogEntry[] = [
       'The add box now reads holidays that fall on the same date every year: Christmas Eve, Christmas, Boxing Day, New Year’s Eve, New Year’s Day, Valentine’s Day, St. Patrick’s Day, the Fourth of July and Halloween. “Call mom on Christmas” schedules the task for December 25, and “by Halloween” or “due Valentine’s Day” sets a deadline. The holiday needs “on”, “by” or “due” in front of it, so a title like “Buy Christmas gifts” stays as typed. A date already past this year goes to next year. Holidays whose date moves, such as Easter or Thanksgiving, are not read. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 184,
+    date: '2026-12-23',
+    title: 'Say “from 2 to 4” for a block',
+    description:
+      'A time block typed without AM or PM is now read after “from” (“Talk from 2:30 to 4”, “Work from 9 to 5”) or after “at” with a dash (“Lunch at 12-1”). The start hour is read the way “at 6” is: 1 to 6 is afternoon, 7 to 11 is morning, 12 is noon. The end is the next time that hour comes round after the start. A part of the day said with it moves the block, so “Dinner tonight from 7 to 9” is 7 to 9 PM. Separately, “at” before a block with AM or PM (“Meeting at 2:30-3pm”) was left at the end of the task name; it is now removed. “Read pages 9-11” and “at 10 to 11” stay as typed. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

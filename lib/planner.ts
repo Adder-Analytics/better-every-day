@@ -2112,31 +2112,40 @@ function parseTrailingEstimate(text: string): { text: string; estimateMin: numbe
 // Trailing time-of-day *ranges*: "9-11am", "9am-1pm", "9:30-10:30am",
 // "2-3:30pm", "14:00-15:30". A range names a block — a start time and, from the
 // gap between the two ends, a duration — so "Deep work 9-11am" becomes a 9 AM
-// task with a 2h estimate in one phrase. As with a single time, a meridiem
-// (am/pm) on either end or a 24-hour "HH:MM" on both is required, so a bare
-// "Read pages 9-11" is never mistaken for a block.
+// task with a 2h estimate in one phrase. A leading "from" or "at" is read as
+// part of the phrase ("Sync at 9-11am"), so it isn't left on the title. A
+// meridiem (am/pm) on either end or a 24-hour "HH:MM" on both is required,
+// except after "from" ("Talk from 2:30 to 4") or "at" with a dash ("Lunch at
+// 12-1"), where the hours are read the way a lone "at 6" is. A bare "Read
+// pages 9-11" is never mistaken for a block, and "at 10 to 11" stays as typed,
+// since it can mean ten to eleven.
 const MERIDIEM = '(?:([ap])\\.?m\\.?)?'
 const TIME_RANGE_RE = new RegExp(
-  `\\s+(?:from\\s+)?(\\d{1,2})(?::([0-5]\\d))?\\s*${MERIDIEM}\\s*(?:-|–|—|to|until)\\s*(\\d{1,2})(?::([0-5]\\d))?\\s*${MERIDIEM}\\.?\\s*$`,
+  `\\s+(?:(from|at)\\s+)?(\\d{1,2})(?::([0-5]\\d))?\\s*${MERIDIEM}\\s*(-|–|—|to|until|till)\\s*(\\d{1,2})(?::([0-5]\\d))?\\s*${MERIDIEM}\\.?\\s*$`,
   'i'
 )
 
 // Strip a trailing time range and resolve it to a start time (minutes since
 // midnight) and a duration (minutes). Returns null when nothing is recognized,
 // when stripping would empty the title, or when the ends don't form a real
-// forward block.
+// forward block. `bare` is set when both hours were typed without AM or PM, so
+// a part of the day said with them ("tonight from 7 to 9") can move the block.
 function parseTrailingTimeRange(
-  text: string
-): { text: string; timeMin: number; estimateMin: number } | null {
+  text: string,
+  hour12 = false
+): { text: string; timeMin: number; estimateMin: number; bare?: boolean } | null {
   const m = text.match(TIME_RANGE_RE)
   if (!m) return null
   const stripped = text.replace(TIME_RANGE_RE, '').trim()
   if (!stripped) return null
-  const h1 = Number(m[1]), min1 = m[2] ? Number(m[2]) : 0, ap1 = m[3]?.toLowerCase()
-  const h2 = Number(m[4]), min2 = m[5] ? Number(m[5]) : 0, ap2 = m[6]?.toLowerCase()
+  const lead = m[1]?.toLowerCase()
+  const sep = m[5].toLowerCase()
+  const h1 = Number(m[2]), min1 = m[3] ? Number(m[3]) : 0, ap1 = m[4]?.toLowerCase()
+  const h2 = Number(m[6]), min2 = m[7] ? Number(m[7]) : 0, ap2 = m[8]?.toLowerCase()
 
   let startMin: number
   let endMin: number
+  let bare = false
   if (ap1 || ap2) {
     // 12-hour clock. Hours must be 1–12; a missing meridiem on one end borrows
     // the other's, so "9-11am" is all morning and "9am-11" likewise.
@@ -2152,17 +2161,32 @@ function parseTrailingTimeRange(
       if (!ap2 && endAp === 'a') endMin = to12(h2, min2, 'p')
       else if (!ap1 && startAp === 'p') startMin = to12(h1, min1, 'a')
     }
-  } else {
-    // 24-hour clock, required on *both* ends ("14:00-15:30"), so a bare "9-11"
-    // is never read as a block.
-    if (m[2] === undefined || m[5] === undefined || h1 > 23 || h2 > 23) return null
+  } else if (m[3] !== undefined && m[7] !== undefined && !(lead && hour12 && isBareHour(m[2]))) {
+    // 24-hour clock on *both* ends ("14:00-15:30").
+    if (h1 > 23 || h2 > 23) return null
     startMin = h1 * 60 + min1
     endMin = h2 * 60 + min2
+  } else {
+    // No AM or PM and not a full 24-hour pair: only after "from", or "at" with
+    // a dash, does a pair of bare hours name a block.
+    if (!(lead === 'from' || (lead === 'at' && /^[-–—]$/.test(sep)))) return null
+    if (h1 > 23 || h2 > 23) return null
+    // The start reads like a lone "at 6" (1 to 6 afternoon, 7 to 11 morning);
+    // the end is the first of its two readings that comes after the start.
+    startMin = guessMeridiem(h1, m[2], hour12) * 60 + min1
+    endMin = h2 * 60 + min2
+    if (hour12 && isBareHour(m[6])) {
+      const h = h2 % 12
+      endMin = [h * 60 + min2, (h + 12) * 60 + min2, (h + 24) * 60 + min2].find(e => e > startMin)!
+    }
+    bare = hour12 && isBareHour(m[2])
   }
 
   const estimateMin = endMin - startMin
   if (startMin < 0 || startMin > 1439 || estimateMin < 1 || estimateMin > 1440) return null
-  return { text: stripped, timeMin: startMin, estimateMin }
+  return bare
+    ? { text: stripped, timeMin: startMin, estimateMin, bare }
+    : { text: stripped, timeMin: startMin, estimateMin }
 }
 
 // Trailing time-of-day phrases: "9am", "9:30 am", "at 2pm", "at 14:00", and
@@ -2570,11 +2594,12 @@ export function parseQuickAdd(input: string): QuickAdd {
     // so it's tried before the single-time and estimate checks and only while
     // neither has been set.
     if (timeMin === undefined && estimateMin === undefined) {
-      const range = parseTrailingTimeRange(text)
+      const range = parseTrailingTimeRange(text, hour12)
       if (range) {
         text = range.text
         timeMin = range.timeMin
         estimateMin = range.estimateMin
+        bareTime = !!range.bare
         continue
       }
     }
@@ -2587,7 +2612,7 @@ export function parseQuickAdd(input: string): QuickAdd {
         (timeMin !== undefined ||
           estimateMin !== undefined ||
           parseTrailingEstimate(stripped) ||
-          parseTrailingTimeRange(stripped) ||
+          parseTrailingTimeRange(stripped, hour12) ||
           parseTrailingTime(stripped, hour12) ||
           parseTrailingNamedTime(stripped))
       ) {

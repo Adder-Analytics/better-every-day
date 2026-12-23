@@ -41,6 +41,7 @@ const GROUPS: Group[] = [
       { example: 'tonight at 10', does: 'the part of day sets AM/PM' },
       { example: 'in 2 hours', does: 'a time from now' },
       { example: '9–11am', does: 'a time block' },
+      { example: 'from 2 to 4', does: 'a block, no AM/PM needed' },
       { example: '30m', does: 'how long it takes' },
       { example: 'for an hour', does: 'the same, in words' },
     ],
