@@ -411,13 +411,6 @@ export default function MonthView() {
 
   return (
     <div className="space-y-3">
-      <p className="px-1 text-xs leading-relaxed text-zinc-400">
-        The whole month at a glance — scheduled tasks, routines, and deadlines. Tap a day to see or
-        add what falls on it, further out than the week view reaches; a past day shows what you
-        finished on it. To reschedule a task, drag it
-        onto another day, or tap Move next to it and then tap the day.
-      </p>
-
       {/* Month navigation */}
       <div ref={navRef} className="flex scroll-mt-36 items-center justify-between px-1">
         <div className="flex items-center gap-1">
@@ -790,7 +783,11 @@ export default function MonthView() {
         />
       </section>
 
-      <div className="flex items-center justify-center gap-4 pt-1">
+      <p className="px-1 pt-1 text-center text-xs text-zinc-400">
+        Drag a task to another day, or tap Move and then the day.
+      </p>
+
+      <div className="flex items-center justify-center gap-4">
         <Link href="/week" className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors">
           The week
         </Link>

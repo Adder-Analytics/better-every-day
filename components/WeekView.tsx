@@ -251,13 +251,6 @@ export default function WeekView() {
 
   return (
     <div className="space-y-3">
-      <p className="px-1 text-xs leading-relaxed text-zinc-400">
-        Your next seven days at a glance; the arrows step ahead a week at a time. Check off today’s tasks, add a task under any day to plan ahead, or move one to another day — add a time like{' '}
-        <span className="text-zinc-500 dark:text-zinc-300">9am</span>, a block like{' '}
-        <span className="text-zinc-500 dark:text-zinc-300">9–11am</span>, or make it repeat with{' '}
-        <span className="text-zinc-500 dark:text-zinc-300">every day</span>.
-      </p>
-
       {/* Which seven days are showing, with arrows to step a week at a time.
           Starts at today and never goes back past it — History covers that. */}
       <div className="flex items-center justify-between gap-2">
@@ -639,7 +632,13 @@ export default function WeekView() {
       })}
       </div>
 
-      <div className="pt-1 text-center">
+      <p className="px-1 pt-1 text-center text-xs text-zinc-400">
+        Type{' '}<span className="text-zinc-500 dark:text-zinc-300">9am</span>,{' '}
+        <span className="text-zinc-500 dark:text-zinc-300">9–11am</span> or{' '}
+        <span className="text-zinc-500 dark:text-zinc-300">every day</span> as you add. The arrows beside a task move it to another day.
+      </p>
+
+      <div className="text-center">
         <Link
           href="/"
           className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"

@@ -1478,6 +1478,14 @@ export const changelog: ChangelogEntry[] = [
       'A time block typed without AM or PM is now read after “from” (“Talk from 2:30 to 4”, “Work from 9 to 5”) or after “at” with a dash (“Lunch at 12-1”). The start hour is read the way “at 6” is: 1 to 6 is afternoon, 7 to 11 is morning, 12 is noon. The end is the next time that hour comes round after the start. A part of the day said with it moves the block, so “Dinner tonight from 7 to 9” is 7 to 9 PM. Separately, “at” before a block with AM or PM (“Meeting at 2:30-3pm”) was left at the end of the task name; it is now removed. “Read pages 9-11” and “at 10 to 11” stay as typed. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 185,
+    date: '2026-12-24',
+    title: 'Week, month and routines open on your plans',
+    description:
+      'The week, month and routines pages each began with a paragraph of instructions, which on a phone pushed the calendar or list down by several lines. The paragraphs are gone, so each page opens on its days or routines. A one-line hint now sits at the bottom of each page instead: what to type and how to move a task in the week, how to reschedule in the month, and what pausing does in routines. The routines page still shows how many are due, done and paused, now on a short line of its own at the top. Stored data is unchanged.',
+    type: 'design',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
