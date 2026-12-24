@@ -355,22 +355,13 @@ export default function RoutinesView() {
 
   return (
     <div className="space-y-3">
-      <p className="px-1 text-xs leading-relaxed text-zinc-400">
-        Every routine you’re keeping, in one place. Check off today’s due ones here, and see each
-        one’s streak and recent rhythm at a glance. Pause one you’re taking a break from — it steps
-        out of your days until you resume, and its streak is kept.
-        {(dueCount > 0 || doneCount > 0 || pausedCount > 0) && (
-          <>
-            {' '}
-            <span className="text-zinc-500 dark:text-zinc-300">
-              {dueCount > 0 ? `${dueCount} due today` : 'all caught up'}
-              {doneCount > 0 && ` · ${doneCount} done`}
-              {pausedCount > 0 && ` · ${pausedCount} paused`}
-            </span>
-            .
-          </>
-        )}
-      </p>
+      {(dueCount > 0 || doneCount > 0 || pausedCount > 0) && (
+        <p className="px-1 text-xs text-zinc-500 dark:text-zinc-400">
+          {dueCount > 0 ? `${dueCount} due today` : 'All caught up today'}
+          {doneCount > 0 && ` · ${doneCount} done`}
+          {pausedCount > 0 && ` · ${pausedCount} paused`}
+        </p>
+      )}
 
       {rows.map(({ task, state, streak, best, next, recent }) => {
         const tags = extractTags(task.text)
@@ -550,7 +541,11 @@ export default function RoutinesView() {
         )
       })}
 
-      <div className="pt-1 text-center">
+      <p className="px-1 pt-1 text-center text-xs text-zinc-400">
+        A paused routine leaves your days until you resume it, and keeps its streak.
+      </p>
+
+      <div className="text-center">
         <Link
           href="/"
           className="text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
