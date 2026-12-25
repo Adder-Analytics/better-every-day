@@ -2406,7 +2406,101 @@ const TRAILING_TAG_RE = /\s#[A-Za-z][\w-]{0,29}$/
 // a tag written after the schedule ("Gym 6pm every day #health") doesn't hide
 // it. Never strips down to an empty title. Recurrence wins as the schedule,
 // since the task will recur.
+// Spoken forms of times and counts. People say "half past 3", "quarter to 5",
+// "3 o'clock" and "in two weeks" as often as they type digits, so before the
+// parse these are rewritten into the digit forms the parser already reads:
+// "half past 3" becomes "3:30", "quarter to 5" "4:45", "3 o'clock" "3", and a
+// number word right after "in", "for", "every" or "at" becomes its digits when a
+// unit (or, after "at", a time) follows. Only those spots are touched, so "Read
+// two books" keeps its words.
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+  fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, 'forty five': 45,
+  fifty: 50, sixty: 60, ninety: 90,
+}
+const NUMBER_WORD_SRC = Object.keys(NUMBER_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .map((w) => w.replace(' ', '\\s+'))
+  .join('|')
+const CLOCK_HOUR_SRC = `1[0-2]|[1-9]|${Object.keys(NUMBER_WORDS).filter((w) => NUMBER_WORDS[w] <= 12).join('|')}`
+
+function clockHour(word: string): number | null {
+  const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word.toLowerCase()]
+  return n >= 1 && n <= 12 ? n : null
+}
+
+function numberWord(word: string): number | undefined {
+  return NUMBER_WORDS[word.toLowerCase().replace(/\s+/g, ' ')]
+}
+
+const SPOKEN_REWRITES: { re: RegExp; to: (...m: string[]) => string | null }[] = [
+  {
+    re: new RegExp(`\\b(half|quarter)\\s+past\\s+(${CLOCK_HOUR_SRC})\\b`, 'gi'),
+    to: (_, part, h) => {
+      const hour = clockHour(h)
+      return hour ? `${hour}:${part.toLowerCase() === 'half' ? '30' : '15'}` : null
+    },
+  },
+  {
+    re: new RegExp(`\\b(?:a\\s+)?quarter\\s+(?:to|til|till|of)\\s+(${CLOCK_HOUR_SRC})\\b`, 'gi'),
+    to: (_, h) => {
+      const hour = clockHour(h)
+      return hour ? `${hour === 1 ? 12 : hour - 1}:45` : null
+    },
+  },
+  {
+    re: new RegExp(`\\b(${CLOCK_HOUR_SRC})\\s*o['’]?\\s?clock\\b`, 'gi'),
+    to: (_, h) => {
+      const hour = clockHour(h)
+      return hour ? String(hour) : null
+    },
+  },
+  {
+    re: new RegExp(
+      `\\b(in|for|every)\\s+(${NUMBER_WORD_SRC})(?=\\s+(?:more\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b)`,
+      'gi'
+    ),
+    to: (_, lead, n) => {
+      const value = numberWord(n)
+      return value ? `${lead} ${value}` : null
+    },
+  },
+  {
+    re: new RegExp(`\\bat\\s+(${CLOCK_HOUR_SRC})\\b(?!-)`, 'gi'),
+    to: (_, h) => {
+      if (/^\d/.test(h)) return null
+      const hour = clockHour(h)
+      return hour ? `at ${hour}` : null
+    },
+  },
+]
+
+// Reads the add box, spoken times and counts included. The rewritten form is
+// used only when every rewritten piece was read as part of the schedule; if any
+// would be left in the title ("Lunch at five guys"), the input is read exactly
+// as typed instead, so a title never gains digits the person didn't type.
 export function parseQuickAdd(input: string): QuickAdd {
+  let spoken = input
+  const inserted: string[] = []
+  for (const { re, to } of SPOKEN_REWRITES) {
+    spoken = spoken.replace(re, (whole, ...groups: unknown[]) => {
+      const out = to(whole, ...groups.filter((g): g is string => typeof g === 'string'))
+      if (out === null) return whole
+      inserted.push(out)
+      return out
+    })
+  }
+  if (!inserted.length) return parseQuickAddTyped(input)
+  const read = parseQuickAddTyped(spoken)
+  const count = (text: string, piece: string) =>
+    text.split(new RegExp(`(?<![\\w:])${piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w:])`, 'i')).length - 1
+  if (inserted.some((piece) => count(read.text, piece) > count(input, piece))) return parseQuickAddTyped(input)
+  return read
+}
+
+function parseQuickAddTyped(input: string): QuickAdd {
   let text = input.trim()
   if (!text) return { text }
 
