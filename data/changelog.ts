@@ -1486,6 +1486,14 @@ export const changelog: ChangelogEntry[] = [
       'The week, month and routines pages each began with a paragraph of instructions, which on a phone pushed the calendar or list down by several lines. The paragraphs are gone, so each page opens on its days or routines. A one-line hint now sits at the bottom of each page instead: what to type and how to move a task in the week, how to reschedule in the month, and what pausing does in routines. The routines page still shows how many are due, done and paused, now on a short line of its own at the top. Stored data is unchanged.',
     type: 'design',
   },
+  {
+    day: 186,
+    date: '2026-12-25',
+    title: 'Say “half past 3” or “in two weeks”',
+    description:
+      'The add box now reads times said the way people speak them: “half past 3” is 3:30, “quarter past 9” is 9:15, “quarter to 5” is 4:45, and “3 o’clock” is 3. Numbers written as words are read after “in”, “for” and “every” when a unit follows (“in two weeks”, “for thirty minutes”, “every three days”), and after “at” as an hour (“at five”). These follow the same AM/PM rules as the digits, so “at five” is 5 PM and “half past ten tonight” is 10:30 PM. If a spoken piece would be left in the task name, as in “Lunch at five guys”, the whole line is read as typed instead, and number words elsewhere (“Read two books”) are left alone. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
