@@ -1103,12 +1103,29 @@ export default function TaskItem({
               )}
 
               {/* Its counterpart: a timed task whose moment has slipped by while
-                  still unfinished — a quiet "25m late" in amber. */}
-              {overdueLabel && (
+                  still unfinished — a quiet "25m late" in amber. When the task
+                  can be snoozed, the pill opens the snooze menu, led by "Now",
+                  so a slipped task can be re-timed where the lateness shows. */}
+              {overdueLabel && (canSnooze ? (
+                <button
+                  type="button"
+                  onClick={() => setMenu(m => (m === 'snooze' ? null : 'snooze'))}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === 'snooze'}
+                  aria-label={`${overdueLabel}. Move to a new time`}
+                  title="Move to a new time"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 py-0.5 pl-1.5 pr-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/50 active:scale-[0.97]"
+                >
+                  {overdueLabel}
+                  <svg className="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                  </svg>
+                </button>
+              ) : (
                 <span className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
                   {overdueLabel}
                 </span>
-              )}
+              ))}
 
               {/* A quiet heads-up that this task's time or block runs into
                   another today — the moment of a double-booking, caught before
@@ -1952,7 +1969,7 @@ export default function TaskItem({
           {/* Time-aware "later" slots: each names when it lands, so a tap is a
               decision, not a guess. Options already in the past for today drop
               out (see snoozeOptions), leaving "Tomorrow morning" as the floor. */}
-          {snoozeOptions(currentMin()).map(opt => (
+          {snoozeOptions(currentMin(), !!overdueLabel).map(opt => (
             <button
               key={opt.key}
               role="menuitem"
