@@ -1494,6 +1494,14 @@ export const changelog: ChangelogEntry[] = [
       'The add box now reads times said the way people speak them: “half past 3” is 3:30, “quarter past 9” is 9:15, “quarter to 5” is 4:45, and “3 o’clock” is 3. Numbers written as words are read after “in”, “for” and “every” when a unit follows (“in two weeks”, “for thirty minutes”, “every three days”), and after “at” as an hour (“at five”). These follow the same AM/PM rules as the digits, so “at five” is 5 PM and “half past ten tonight” is 10:30 PM. If a spoken piece would be left in the task name, as in “Lunch at five guys”, the whole line is read as typed instead, and number words elsewhere (“Read two books”) are left alone. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 187,
+    date: '2026-12-26',
+    title: 'Tap “late” to move a task',
+    description:
+      'The amber “25m late” label on a timed task that has passed is now a button. Tapping it opens the snooze choices next to the task, with a new first choice, “Now”, which moves the task to the next five-minute mark (7:08 becomes 7:10). A time block keeps its length, so a 6–6:45 run moved at 7:08 becomes 7:10–7:55. “Now” appears only on a late task; the other choices are the same as in Snooze. Routines keep the plain label, since they cannot be snoozed. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
