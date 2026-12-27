@@ -56,6 +56,7 @@ const GROUPS: Group[] = [
       { example: 'every morning', does: 'daily, at 9 AM' },
       { example: 'weekdays', does: 'Monday to Friday' },
       { example: 'every Mon and Thu', does: 'on the days you name' },
+      { example: 'Mon Wed Fri', does: 'the same, without “every”' },
       { example: 'every 3 days', does: 'a set cadence' },
       { example: 'every other Fri', does: 'every two weeks' },
       { example: 'monthly on the 1st', does: 'once a month, on that date' },
