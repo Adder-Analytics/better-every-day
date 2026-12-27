@@ -1672,15 +1672,19 @@ const DOW_WORD = '(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu
 const DOW_LIST = `${DOW_WORD}s?(?:(?:\\s*[,/&]\\s*|\\s*,?\\s+and\\s+|\\s+)${DOW_WORD}s?)*`
 const EVERY_DAYS_RE = new RegExp(`\\s+(?:every|each)\\s+(${DOW_LIST})\\.?\\s*$`, 'i')
 const ON_DAYS_RE = new RegExp(`\\s+on\\s+(${DOW_LIST})\\.?\\s*$`, 'i')
+// A bare list of two or more names, or a plural, at the end ("Gym Mon Wed
+// Fri", "Swim Tue/Thu", "Yoga Tuesdays") is a routine too; a single bare name
+// ("Call mom Friday") stays a one-off day.
+const BARE_DAYS_RE = new RegExp(`\\s+(${DOW_LIST})\\.?\\s*$`, 'i')
 const WEEKDAY_FULL_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 // Strip a trailing named-weekday recurrence and resolve it to a weekday set.
 // "on …" needs a plural or a list ("on Mondays", "on Mon and Thu") so a plain
-// "on Monday" stays a date.
+// "on Monday" stays a date. A bare name follows the same rule.
 // Returns null when nothing is recognized or when stripping would empty the title.
 function parseTrailingWeekdays(text: string): { text: string; days: number[] } | null {
   const every = text.match(EVERY_DAYS_RE)
-  const m = every ?? text.match(ON_DAYS_RE)
+  const m = every ?? text.match(ON_DAYS_RE) ?? text.match(BARE_DAYS_RE)
   if (!m) return null
   const words = m[1].match(new RegExp(DOW_WORD, 'gi')) ?? []
   if (!every && words.length < 2 && !/days$/i.test(m[1])) return null
