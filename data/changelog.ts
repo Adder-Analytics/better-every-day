@@ -1510,6 +1510,14 @@ export const changelog: ChangelogEntry[] = [
       'A list of weekday names at the end of a task, without “every” or “on” in front, now makes a routine on those days. “Gym Mon Wed Fri” used to become a one-off task named “Gym Mon Wed” on Friday; it is now “Gym”, repeating every Monday, Wednesday and Friday. Commas, slashes and “and” between the names work (“Swim Tue/Thu”, “Run Sat and Sun”), and a plural on its own counts too (“Yoga Tuesdays”). A single weekday name, as in “Call mom Friday”, is still read as that one day. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 189,
+    date: '2026-12-28',
+    title: '“Dinner at 7” means 7 PM',
+    description:
+      'A time typed without AM or PM now takes its half of the day from a meal named at the start or end of the task. “Dinner at 7” was set for 7 AM and is now 7 PM; “Breakfast at 6” was 6 PM and is now 6 AM. Dinner and supper read as evening, breakfast as morning, and the same goes for “Team dinner 7:30” and “Dinner with Sam from 7 to 9”. A meal word in the middle of a task (“Buy dinner groceries at 10”), an explicit AM or PM, and a part of the day said alongside (“tonight”, “morning”) are read as before. Lunch is unchanged, since its hours were already read right. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
