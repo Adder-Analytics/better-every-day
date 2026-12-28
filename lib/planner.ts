@@ -2305,6 +2305,17 @@ function applyDayPart(timeMin: number, part: DayPart): number {
   return (pm ? h + 12 : h) * 60 + m
 }
 
+// A meal that opens or closes a title ("Dinner with Sam", "Team dinner",
+// "Breakfast") says which half of the day a time without AM or PM means.
+// Lunch and brunch are left out: the usual reading of their hours is already
+// right. A meal word in the middle ("Buy dinner groceries") doesn't count.
+const MEAL_PART_RE = /^(breakfast|dinner|supper)\b|\b(breakfast|dinner|supper)$/i
+function mealDayPart(title: string): DayPart | null {
+  const m = title.trim().match(MEAL_PART_RE)
+  if (!m) return null
+  return (m[1] ?? m[2]).toLowerCase() === 'breakfast' ? 'morning' : 'evening'
+}
+
 // Strip a trailing named time of day ("noon", "tonight") and resolve it to
 // minutes since midnight. Returns null when nothing is recognized, or when
 // stripping would empty the title (so a bare "noon" stays a literal task).
@@ -2779,6 +2790,11 @@ function parseQuickAddTyped(input: string): QuickAdd {
   if (dayPart) {
     if (timeMin === undefined) timeMin = DAY_PART_TIME[dayPart]
     else if (bareTime) timeMin = applyDayPart(timeMin, dayPart)
+  } else if (timeMin !== undefined && bareTime) {
+    // With no part of the day said, a meal named in the title settles it the
+    // same way: "Dinner at 7" is 7 PM, "Breakfast at 6" is 6 AM.
+    const meal = mealDayPart(text)
+    if (meal) timeMin = applyDayPart(timeMin, meal)
   }
 
   // Put the peeled tags back on the title, so they still render as chips and
