@@ -1518,6 +1518,14 @@ export const changelog: ChangelogEntry[] = [
       'A time typed without AM or PM now takes its half of the day from a meal named at the start or end of the task. “Dinner at 7” was set for 7 AM and is now 7 PM; “Breakfast at 6” was 6 PM and is now 6 AM. Dinner and supper read as evening, breakfast as morning, and the same goes for “Team dinner 7:30” and “Dinner with Sam from 7 to 9”. A meal word in the middle of a task (“Buy dinner groceries at 10”), an explicit AM or PM, and a part of the day said alongside (“tonight”, “morning”) are read as before. Lunch is unchanged, since its hours were already read right. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'fix',
   },
+  {
+    day: 190,
+    date: '2026-12-29',
+    title: 'A task for each time you type',
+    description:
+      'A line that names more than one time of day now adds one task for each. “Meds every day at 8am and 8pm” used to make a single routine named “Meds every day at 8am and” at 8 PM; it now makes two daily routines named “Meds”, one at 8 AM and one at 8 PM. Lists work too (“Stretch at 9, 1 and 5”), and anything else on the line, such as a day, a repeat or a #tag, goes on every task. Without “at” in front, each time needs AM, PM or a colon (“Pills 8am & 8pm”), so “Read chapters 2 and 3” is left as typed. The preview under the add box shows each time and how many tasks will be added. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
