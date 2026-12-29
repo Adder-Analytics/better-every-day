@@ -41,6 +41,7 @@ const GROUPS: Group[] = [
       { example: 'quarter to 5', does: 'clock words, “o’clock” too' },
       { example: 'tonight at 10', does: 'the part of day sets AM/PM' },
       { example: 'Dinner at 7', does: 'a meal sets it too' },
+      { example: 'at 8am and 8pm', does: 'one task for each time' },
       { example: 'in 2 hours', does: 'a time from now' },
       { example: '9–11am', does: 'a time block' },
       { example: 'from 2 to 4', does: 'a block, no AM/PM needed' },

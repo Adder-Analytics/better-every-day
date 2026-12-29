@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatDueDated, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, fitIntoDay, FIT_DEFAULT_MIN, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, stepsOn, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
+import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, newTask, parseQuickAdd, todayStr, tomorrowStr, formatDate, formatDayLabel, formatDue, formatDueDated, formatPastDayLabel, formatRepeatDays, formatInterval, formatTimesPerWeek, formatAfterDone, monthlyLabel, formatDuration, formatTime, formatTimeRange, formatStartsIn, formatOverdue, formatTimeLeft, formatPlanText, formatStandupText, splitTimesOfDay, readTitleEdit, applyTitleEdit, routineStart, describeTitleEdit, timeBlockConflicts, catchUpShift, fitIntoDay, FIT_DEFAULT_MIN, projectFinish, currentMin, toggledToday, tappedToday, countedBack, formatCountTarget, isWaiting, readWaiting, isCalendarEvent, stepsOn, greeting, isDueOn, isCompletedOn, isSkippedOn, activityStreak, mergeTasks, serializeExport, exportFilename, PLANNER_VERSION } from '@/lib/planner'
 import { useHour12, isHour12, timeFormatStore } from '@/lib/timeformat'
 import { useWeekStart, weekStartStore } from '@/lib/weekstart'
 import { type FocusLog, loadFocusLog, addFocusSeconds, focusSeconds, daySeconds, formatFocus } from '@/lib/focuslog'
@@ -1237,12 +1237,17 @@ export default function Planner() {
     }
   }
 
+  // A line naming several times ("Meds every day at 8am and 8pm") adds one
+  // task per time, each built as if that time had been typed alone.
+  const expandTimes = <T extends { text: string }>(items: T[]): T[] =>
+    items.flatMap(i => splitTimesOfDay(i.text).map(text => ({ ...i, text })))
+
   const addTask = () => {
     // A brain dump: each non-empty line becomes its own task, so a pasted or
     // Shift+Enter'd list is captured in one go. A single line is the common
     // case and behaves exactly as before. A pasted list's bullets, numbers, and
     // headings are dropped, and a checked item ("- [x]") lands as done today.
-    const items = readPastedLines(newText)
+    const items = expandTimes(readPastedLines(newText))
     if (items.length === 0) return
     // A slot picked from the timeline applies to a single task — spreading one
     // start time across a pasted list would just stack them at the same minute.
@@ -1261,7 +1266,7 @@ export default function Planner() {
   // repeat) is dropped and it's anchored to today as done; its tags, time,
   // estimate, and "!" are kept, since those still describe what got done.
   const logDone = () => {
-    const items = readPastedLines(newText)
+    const items = expandTimes(readPastedLines(newText))
     if (items.length === 0) return
     const created = items.map(({ text }) => asLogged(buildTask(text)))
     setTasks(prev => [...prev, ...created])
@@ -2344,7 +2349,12 @@ export default function Planner() {
   const addLineCount = newText.split(/\r?\n/).filter(l => l.trim()).length
   // The tasks the box will actually create: a pasted list's bullets and
   // headings dropped, checked items counted apart as already done.
-  const addItems = readPastedLines(newText)
+  const addItems = expandTimes(readPastedLines(newText))
+  // A single line that names several times previews each of them.
+  const lineTimes =
+    addLineCount < 2 && addItems.length > 1
+      ? addItems.map(i => parseQuickAdd(i.text).timeMin).filter((t): t is number => t != null)
+      : null
   const addDoneCount = addItems.filter(i => i.done).length
   const parsedLine = parseQuickAdd(addLineCount < 2 ? addItems[0]?.text ?? newText : newText)
   // A line starting "Waiting on …" previews as a waiting task (see buildTask).
@@ -3846,7 +3856,23 @@ export default function Planner() {
           )}
           {/* A parsed time range fills both slots, so it previews as one window
               pill; a lone time or estimate keeps its own pill. */}
-          {parsed.timeMin != null && parsed.estimateMin && parsed.timeMin + parsed.estimateMin < 1440 ? (
+          {lineTimes ? (
+            <>
+              {lineTimes.map(t => (
+                <span key={t} className="flex-shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {formatTime(t, hour12)}
+                </span>
+              ))}
+              {parsed.estimateMin && (
+                <span className="flex-shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 font-medium text-zinc-500 dark:text-zinc-400">
+                  {formatDuration(parsed.estimateMin)} each
+                </span>
+              )}
+              <span className="flex-shrink-0">
+                {lineTimes.length} tasks
+              </span>
+            </>
+          ) : parsed.timeMin != null && parsed.estimateMin && parsed.timeMin + parsed.estimateMin < 1440 ? (
             <span className="flex-shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
               {formatTimeRange(parsed.timeMin, parsed.estimateMin, hour12)}
             </span>

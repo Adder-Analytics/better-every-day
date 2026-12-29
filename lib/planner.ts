@@ -2843,6 +2843,36 @@ const EDIT_FIELDS = ['date', 'repeat', 'repeatEvery', 'repeatDays', 'repeatWeekd
 // plain words, exactly as before. A routine keeps its own days, so a title
 // naming a day or "someday" on one is saved as typed. A title that would be
 // emptied by the phrases (just "tomorrow") is also kept as typed.
+// Several times of day on one line: "Meds every day at 8am and 8pm", "Feed
+// the cat 7:30 and 6pm", "Stretch at 9, 1 and 5". Each time becomes its own
+// line, worded as if typed alone ("Meds every day at 8am", "Meds every day at
+// 8pm"), so a line naming two times adds one task for each. Without a leading
+// "at", every time needs an AM/PM or a colon, so "Read chapters 2 and 3" is
+// left alone. The split is used only when every piece reads as a timed task
+// with the same title; otherwise the line is returned as typed.
+const MULTI_TIME_SRC = '(?:\\d{1,2}(?::[0-5]\\d)?\\s*(?:[ap]\\.?m\\.?)?|noon|midnight)'
+const MULTI_TIME_RE = new RegExp(
+  `(\\s+at)?\\s+(${MULTI_TIME_SRC}(?:\\s*,\\s*${MULTI_TIME_SRC})*\\s*,?\\s+(?:and|&)\\s+(?:at\\s+)?${MULTI_TIME_SRC})(?=\\s|$|[.,])`,
+  'i'
+)
+export function splitTimesOfDay(line: string): string[] {
+  const m = line.match(MULTI_TIME_RE)
+  if (!m || m.index == null) return [line]
+  const times = m[2]
+    .split(/\s*,\s*(?:and\s+|&\s+)?(?:at\s+)?|\s+(?:and|&)\s+(?:at\s+)?/i)
+    .map(t => t.trim())
+    .filter(Boolean)
+  if (times.length < 2 || times.length > 6) return [line]
+  if (!m[1] && !times.every(t => /[ap]\.?m\.?$|:|noon|midnight/i.test(t))) return [line]
+  const before = line.slice(0, m.index)
+  const after = line.slice(m.index + m[0].length)
+  const pieces = times.map(t => `${before} at ${t}${after}`)
+  const read = pieces.map(p => parseQuickAdd(p))
+  if (read.some(r => r.timeMin == null || r.text !== read[0].text)) return [line]
+  if (new Set(read.map(r => r.timeMin)).size !== read.length) return [line]
+  return pieces
+}
+
 export function readTitleEdit(task: Task, input: string): TitleEdit {
   const text = input.trim()
   const before = parseQuickAdd(task.text)
