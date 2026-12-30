@@ -47,6 +47,7 @@ const GROUPS: Group[] = [
       { example: 'from 2 to 4', does: 'a block, no AM/PM needed' },
       { example: '30m', does: 'how long it takes' },
       { example: 'for an hour', does: 'the same, in words' },
+      { example: 'for 1.5 hours', does: 'or “an hour and a half”' },
     ],
   },
   {
