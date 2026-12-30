@@ -1526,6 +1526,14 @@ export const changelog: ChangelogEntry[] = [
       'A line that names more than one time of day now adds one task for each. “Meds every day at 8am and 8pm” used to make a single routine named “Meds every day at 8am and” at 8 PM; it now makes two daily routines named “Meds”, one at 8 AM and one at 8 PM. Lists work too (“Stretch at 9, 1 and 5”), and anything else on the line, such as a day, a repeat or a #tag, goes on every task. Without “at” in front, each time needs AM, PM or a colon (“Pills 8am & 8pm”), so “Read chapters 2 and 3” is left as typed. The preview under the add box shows each time and how many tasks will be added. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'fix',
   },
+  {
+    day: 191,
+    date: '2026-12-30',
+    title: 'Say “1.5 hours” or “an hour and a half”',
+    description:
+      'Lengths and times from now can now include part of an hour. “for 1.5 hours”, “2.5h” and “.5 hr” set a length of 90, 150 and 30 minutes, and “in 1.5 hours” sets a time 90 minutes from now. Spoken halves work after “for” and “in”: “for an hour and a half”, “for 2 and a half hours”, “for two and a half hours”, and “in an hour and 20 minutes”. Before, a decimal left the whole line as typed, so “Meeting at 2:30 for 1.5 hours” got no time at all, and “Read for an hour and 15 minutes” became a 15-minute task named “Read for an hour and”; it is now a 75-minute task named “Read”. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

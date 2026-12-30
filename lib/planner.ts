@@ -2090,19 +2090,34 @@ function parseTrailingDue(text: string): { text: string; date: string } | null {
 // it isn't left dangling on the title where it would also hide a time before it.
 // "for an hour" and "for half an hour" read the same way; without the "for",
 // those words stay in the title.
+//
+// Hours may carry a decimal ("1.5h", "for 2.5 hours", ".5 hr") and are rounded
+// to the minute. Spoken halves read with "for": "for an hour and a half",
+// "for 2 and a half hours", and "for an hour and 15 minutes".
 const EST_HM_RE = /\s+(?:for\s+)?(\d{1,2})\s*h(?:rs?|ours?)?\s*(?:and\s+)?(\d{1,2})\s*m(?:ins?|inutes?)?\.?\s*$/i
-const EST_H_RE = /\s+(?:for\s+)?(\d{1,2})\s*h(?:rs?|ours?)?\.?\s*$/i
+const EST_H_RE = /\s+(?:for\s+)?(\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})\s*h(?:rs?|ours?)?\.?\s*$/i
 const EST_M_RE = /\s+(?:for\s+)?(\d{1,3})\s*m(?:ins?|inutes?)?\.?\s*$/i
 const EST_HALF_HOUR_RE = /\s+for\s+(?:half\s+an|a\s+half)\s+hour\.?\s*$/i
 const EST_AN_HOUR_RE = /\s+for\s+(?:an|one)\s+hour\.?\s*$/i
+const EST_AND_HALF_RE = /\s+for\s+(an|one|\d{1,2})\s+(?:hours?\s+and\s+a\s+half|and\s+a\s+half\s+hours?)\.?\s*$/i
+const EST_AN_HOUR_M_RE = /\s+for\s+(?:an|one)\s+hour\s+(?:and\s+)?(\d{1,2})\s*m(?:ins?|inutes?)?\.?\s*$/i
+
+// "an"/"one" or a count of hours, as typed before "and a half".
+function wholeHours(word: string): number {
+  return /^\d+$/.test(word) ? Number(word) : 1
+}
 
 // Strip a trailing duration and resolve it to minutes (1–1440). Returns null
 // when nothing is recognized, or when stripping would empty the title (so a
 // bare "30m" stays a literal task).
 function parseTrailingEstimate(text: string): { text: string; estimateMin: number } | null {
   const tries: { re: RegExp; minutes: (m: RegExpMatchArray) => number }[] = [
+    // The spoken combined forms go first, so "for an hour and 15 minutes"
+    // isn't read as a bare "15 minutes" with "for an hour and" left behind.
+    { re: EST_AND_HALF_RE, minutes: m => wholeHours(m[1]) * 60 + 30 },
+    { re: EST_AN_HOUR_M_RE, minutes: m => 60 + Number(m[1]) },
     { re: EST_HM_RE, minutes: m => Number(m[1]) * 60 + Number(m[2]) },
-    { re: EST_H_RE, minutes: m => Number(m[1]) * 60 },
+    { re: EST_H_RE, minutes: m => Math.round(Number(m[1]) * 60) },
     { re: EST_M_RE, minutes: m => Number(m[1]) },
     { re: EST_HALF_HOUR_RE, minutes: () => 30 },
     { re: EST_AN_HOUR_RE, minutes: () => 60 },
@@ -2343,9 +2358,12 @@ function parseTrailingNamedTime(text: string): { text: string; timeMin: number }
 // from a bare "30m" estimate by the leading "in". `now` is passed in so the live
 // preview and the committed task read the same clock.
 const IN_MINUTES_RE = /\s+in\s+(\d{1,3})\s*(?:m|mins?|minutes?)\.?\s*$/i
-const IN_HOURS_RE = /\s+in\s+(\d{1,2})\s*(?:h|hrs?|hours?)\.?\s*$/i
+const IN_HOURS_RE = /\s+in\s+(\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})\s*(?:h|hrs?|hours?)\.?\s*$/i
 const IN_AN_HOUR_RE = /\s+in\s+an\s+hour\.?\s*$/i
 const IN_HALF_HOUR_RE = /\s+in\s+(?:half\s+an|a\s+half)\s+hour\.?\s*$/i
+// "in an hour and a half", "in 2 and a half hours", "in an hour and 20 minutes".
+const IN_AND_HALF_RE = /\s+in\s+(an|one|\d{1,2})\s+(?:hours?\s+and\s+a\s+half|and\s+a\s+half\s+hours?)\.?\s*$/i
+const IN_AN_HOUR_M_RE = /\s+in\s+(?:an|one)\s+hour\s+(?:and\s+)?(\d{1,2})\s*(?:m|mins?|minutes?)\.?\s*$/i
 
 // Resolve a trailing "in <duration>" to a time of day. Returns null when nothing
 // is recognized, when the count is out of range, when stripping would empty the
@@ -2355,7 +2373,19 @@ const IN_HALF_HOUR_RE = /\s+in\s+(?:half\s+an|a\s+half)\s+hour\.?\s*$/i
 function parseTrailingRelativeTime(text: string, now: number): { text: string; timeMin: number } | null {
   let re: RegExp | null = null
   let delta: number | null = null
-  const mins = text.match(IN_MINUTES_RE)
+  // The spoken combined forms first, so "in an hour and 20 minutes" isn't
+  // read as "in 20 minutes" alone.
+  const half = text.match(IN_AND_HALF_RE)
+  if (half) {
+    const n = wholeHours(half[1])
+    if (n >= 1 && n <= 12) { re = IN_AND_HALF_RE; delta = n * 60 + 30 }
+  }
+  const hourMin = delta == null ? text.match(IN_AN_HOUR_M_RE) : null
+  if (hourMin) {
+    const n = Number(hourMin[1])
+    if (n >= 1 && n <= 59) { re = IN_AN_HOUR_M_RE; delta = 60 + n }
+  }
+  const mins = delta == null ? text.match(IN_MINUTES_RE) : null
   if (mins) {
     const n = Number(mins[1])
     if (n >= 1 && n <= 600) { re = IN_MINUTES_RE; delta = n }
@@ -2364,7 +2394,7 @@ function parseTrailingRelativeTime(text: string, now: number): { text: string; t
     const hrs = text.match(IN_HOURS_RE)
     if (hrs) {
       const n = Number(hrs[1])
-      if (n >= 1 && n <= 12) { re = IN_HOURS_RE; delta = n * 60 }
+      if (n > 0 && n <= 12) { re = IN_HOURS_RE; delta = Math.round(n * 60) }
     }
   }
   // Checked before "in an hour" so the "half" isn't mistaken for it.
@@ -2478,7 +2508,7 @@ const SPOKEN_REWRITES: { re: RegExp; to: (...m: string[]) => string | null }[] =
   },
   {
     re: new RegExp(
-      `\\b(in|for|every)\\s+(${NUMBER_WORD_SRC})(?=\\s+(?:more\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b)`,
+      `\\b(in|for|every)\\s+(${NUMBER_WORD_SRC})(?=\\s+(?:more\\s+|and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b)`,
       'gi'
     ),
     to: (_, lead, n) => {
