@@ -1534,6 +1534,14 @@ export const changelog: ChangelogEntry[] = [
       'Lengths and times from now can now include part of an hour. “for 1.5 hours”, “2.5h” and “.5 hr” set a length of 90, 150 and 30 minutes, and “in 1.5 hours” sets a time 90 minutes from now. Spoken halves work after “for” and “in”: “for an hour and a half”, “for 2 and a half hours”, “for two and a half hours”, and “in an hour and 20 minutes”. Before, a decimal left the whole line as typed, so “Meeting at 2:30 for 1.5 hours” got no time at all, and “Read for an hour and 15 minutes” became a 15-minute task named “Read for an hour and”; it is now a 75-minute task named “Read”. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'fix',
   },
+  {
+    day: 192,
+    date: '2026-12-31',
+    title: 'Say “before Friday” for a deadline',
+    description:
+      '“before” in front of a day now sets a deadline, one day earlier than the day named. “Book flights before Friday” used to add a task named “Book flights before” scheduled for Friday; it is now “Book flights”, kept on today and due Thursday. It works with the same days as “by”: weekdays, dates (“before Apr 15”), “the 15th”, “tomorrow”, and fixed holidays (“before Christmas” is due December 24). A deadline never lands before today, so “before tomorrow” is due today. Words after “before” that are not a day, as in “Stretch before work”, are left as typed. The list under “What you can type” has a new line for it. Stored data is unchanged.',
+    type: 'fix',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

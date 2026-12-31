@@ -55,6 +55,7 @@ const GROUPS: Group[] = [
     tips: [
       { example: 'due Friday', does: 'a deadline to hit' },
       { example: 'by Friday', does: 'the same, said plainly' },
+      { example: 'before Friday', does: 'due the day before' },
       { example: 'every day', does: 'a daily routine' },
       { example: 'every morning', does: 'daily, at 9 AM' },
       { example: 'weekdays', does: 'Monday to Friday' },

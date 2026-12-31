@@ -1916,7 +1916,7 @@ function addMonthsStr(n: number, first = false): string {
 
 // A trailing holiday that falls on the same date every year: "on Christmas",
 // "on New Year's Eve", "by Valentine's Day". It needs "on" before it, or "by"
-// / "due" (read as a deadline by parseTrailingDue), so a title that merely
+// / "due" / "before" (read as a deadline by parseTrailingDue), so a title that merely
 // names one ("Buy Christmas gifts", "Plan Halloween") stays as typed.
 // Holidays that move from year to year (Easter, Thanksgiving) are left out.
 const APOS = `['’]?`
@@ -1942,7 +1942,7 @@ function parseTrailingHoliday(text: string): { text: string; date: string } | nu
     if (!m) continue
     const stripped = text.slice(0, m.index).trim()
     // Without "on", only a deadline word may come before it ("by Christmas").
-    if (!m[1] && !/\b(?:by|due)$/i.test(stripped)) return null
+    if (!m[1] && !/\b(?:by|due|before)$/i.test(stripped)) return null
     const date = nextDateOnMonthDay(h.month0, h.day)
     return stripped && date ? { text: stripped, date } : null
   }
@@ -2046,12 +2046,22 @@ function parseTrailingDate(text: string): { text: string; date: string } | null 
 // 20" leaves the task on today and reads Aug 20 as its deadline. "by" and "due
 // by" read the same way ("Taxes by Friday"), except after a verb that makes
 // "by" mean a visit ("Stop by Friday", "Swing by Aug 20"), where the date stays
-// the task's day. Tried before the plain-date pass in the parse loop so the
-// deadline case wins. Returns null when no "due" or "by" precedes a date, or
+// the task's day. "before" makes a deadline one day earlier ("before Friday"
+// is due Thursday). Tried before the plain-date pass in the parse loop so the
+// deadline case wins. Returns null when no "due", "by" or "before" precedes a date, or
 // when stripping would leave no title.
 const DUE_WORD_RE = /^(.+?)\s+(?:due(?:\s+by)?|by)$/i
 const VISIT_BY_RE = /\b(?:stop|stopping|swing|swinging|drop|dropping|come|coming|pop|popping|pass|passing|stand|standing|go|going|walk|walking|drive|driving)$/i
-function dueTitle(before: string): string | null {
+// "before Friday" is a deadline too, but one day earlier: the task has to be
+// done by Thursday. "Book flights before Friday" used to schedule a task named
+// "Book flights before" onto Friday.
+const BEFORE_WORD_RE = /^(.+?)\s+before$/i
+function dueTitle(before: string): { title: string; dayEarlier: boolean } | null {
+  const b = before.match(BEFORE_WORD_RE)
+  if (b) {
+    const title = b[1].trim()
+    return title ? { title, dayEarlier: true } : null
+  }
   const m = before.match(DUE_WORD_RE)
   if (!m) return null
   const title = m[1].trim()
@@ -2059,27 +2069,38 @@ function dueTitle(before: string): string | null {
   // "Stop by Friday" is a visit on Friday, not a deadline — only "due" itself
   // overrides that ("Stop by due Friday" is still a deadline).
   if (!/\bdue(?:\s+by)?$/i.test(before) && VISIT_BY_RE.test(title)) return null
-  return title
+  return { title, dayEarlier: false }
+}
+function dueResult(before: string, date: string): { text: string; date: string } | null {
+  const due = dueTitle(before)
+  if (!due) return null
+  if (!due.dayEarlier) return { text: due.title, date }
+  // The day before, but never earlier than today ("before tomorrow" is today).
+  const today = todayStr()
+  const earlier = addDays(date, -1)
+  return { text: due.title, date: earlier < today ? today : earlier }
 }
 function parseTrailingDue(text: string): { text: string; date: string } | null {
   // "due today" — the date grammar has no bare "today", so it's handled here.
+  // "before today" has no day left to land on, so it stays as typed.
   const today = text.match(/\s+today\.?\s*$/i)
   if (today) {
-    const title = dueTitle(text.slice(0, today.index))
-    if (title) return { text: title, date: todayStr() }
+    const head = text.slice(0, today.index)
+    if (!BEFORE_WORD_RE.test(head)) {
+      const due = dueResult(head, todayStr())
+      if (due) return due
+    }
   }
   // "due the 15th", "by the 1st" — a bare day of the month after "due" or "by".
   const theDay = parseTrailingDayOfMonth(text, THE_MONTH_DAY_RE)
   if (theDay) {
-    const title = dueTitle(theDay.text)
-    if (title) return { text: title, date: theDay.date }
+    const due = dueResult(theDay.text, theDay.date)
+    if (due) return due
   }
   const parsed = parseTrailingDate(text)
   if (!parsed) return null
-  // The date is only a deadline if "due" or "by" is the word left right before it.
-  const title = dueTitle(parsed.text)
-  if (title) return { text: title, date: parsed.date }
-  return null
+  // The date is only a deadline if "due", "by" or "before" is the word left right before it.
+  return dueResult(parsed.text, parsed.date)
 }
 
 // Trailing time-estimate phrases: "30m", "45 min", "1h", "2 hours", "1h 30m".
