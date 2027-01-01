@@ -1542,6 +1542,14 @@ export const changelog: ChangelogEntry[] = [
       '“before” in front of a day now sets a deadline, one day earlier than the day named. “Book flights before Friday” used to add a task named “Book flights before” scheduled for Friday; it is now “Book flights”, kept on today and due Thursday. It works with the same days as “by”: weekdays, dates (“before Apr 15”), “the 15th”, “tomorrow”, and fixed holidays (“before Christmas” is due December 24). A deadline never lands before today, so “before tomorrow” is due today. Words after “before” that are not a day, as in “Stretch before work”, are left as typed. The list under “What you can type” has a new line for it. Stored data is unchanged.',
     type: 'fix',
   },
+  {
+    day: 193,
+    date: '2027-01-01',
+    title: 'Look back on a whole year',
+    description:
+      'The summary card at the top of History now has a row of tabs: “Last 30 days”, as before, and one for each calendar year with finished tasks on record. A year shows tasks done, active days, the busiest month and the longest run of days in a row, with a bar for each month and its count above it. The current year counts up to today. Finished one-off tasks are kept for a year, so the earliest months of a past year may show fewer than were done; routines keep every check-off. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {
