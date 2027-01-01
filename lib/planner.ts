@@ -1377,6 +1377,58 @@ export function activityInsights(
   return { windowDays, total, activeDays, busiestDow, busiestCount, bestStreak }
 }
 
+// A calendar year of history, summarized the same way as activityInsights plus
+// a count for each of its twelve months. Only dates up to `today` are read, so
+// the current year is a year to date. One-offs are trimmed after a year, so an
+// older year's early months can read light; routines keep every completion.
+export type YearInsights = {
+  year: number
+  total: number
+  activeDays: number
+  months: number[] // completions in Jan … Dec
+  busiestMonth: number | null // 0 = Jan … 11 = Dec
+  bestStreak: number
+}
+
+export function yearInsights(tasks: Task[], year: number, today: string = todayStr()): YearInsights {
+  const counts = completionCounts(tasks)
+  const months = new Array(12).fill(0)
+  let total = 0
+  let activeDays = 0
+  let bestStreak = 0
+  let run = 0
+  const cursor = new Date(year, 0, 1)
+  while (cursor.getFullYear() === year) {
+    const date = fmtDate(cursor)
+    if (date > today) break
+    const c = counts.get(date) ?? 0
+    if (c > 0) {
+      total += c
+      activeDays++
+      months[cursor.getMonth()] += c
+      run++
+      if (run > bestStreak) bestStreak = run
+    } else {
+      run = 0
+    }
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  let busiestMonth: number | null = null
+  for (let m = 0; m < 12; m++) {
+    if (months[m] > 0 && (busiestMonth === null || months[m] > months[busiestMonth])) busiestMonth = m
+  }
+  return { year, total, activeDays, months, busiestMonth, bestStreak }
+}
+
+// The calendar years with at least one completion on record, newest first.
+export function yearsWithActivity(tasks: Task[], today: string = todayStr()): number[] {
+  const years = new Set<number>()
+  for (const [date, c] of completionCounts(tasks)) {
+    if (c > 0 && date <= today) years.add(Number(date.slice(0, 4)))
+  }
+  return [...years].sort((a, b) => b - a)
+}
+
 // How many tasks were completed on each of the last 7 days, oldest first.
 // Reads from the completion history the planner already retains.
 export function weekActivity(tasks: Task[]): { date: string; count: number }[] {
