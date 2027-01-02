@@ -7,7 +7,7 @@
 //
 // Covered: single and repeating events (RRULE with FREQ daily/weekly/monthly/
 // yearly, INTERVAL, COUNT, UNTIL, BYDAY incl. "2nd Tuesday"/"last Friday",
-// BYMONTHDAY, BYMONTH), EXDATE exclusions, RECURRENCE-ID overrides, cancelled
+// BYMONTHDAY, BYMONTH, BYSETPOS within a month), EXDATE exclusions, RECURRENCE-ID overrides, cancelled
 // events, all-day events, and start times in UTC, a named time zone (TZID), or
 // floating local time. A TZID the browser doesn't know (Outlook sometimes uses
 // Windows names) is read as local time.
@@ -161,6 +161,7 @@ type Rule = {
   byDay: { n: number; wd: number }[]
   byMonthDay: number[]
   byMonth: number[]
+  bySetPos: number[]
   wkst: number
 }
 
@@ -186,6 +187,7 @@ function parseRule(v: string | undefined): Rule | null {
     byDay,
     byMonthDay: nums(parts.BYMONTHDAY),
     byMonth: nums(parts.BYMONTH),
+    bySetPos: nums(parts.BYSETPOS),
     wkst: parts.WKST ? Math.max(0, WEEKDAYS.indexOf(parts.WKST)) : 1,
   }
 }
@@ -206,8 +208,26 @@ function matchesMonthDay(dn: number, days: number[]): boolean {
   return days.some(md => (md > 0 ? md === d : dim + md + 1 === d))
 }
 
+// BYSETPOS picks from the days a month's other BY rules match, in order: "-1"
+// with BYMONTHDAY=28,29,30 is the 30th, or the month's last day when it is
+// shorter; with BYDAY=MO,TU,WE,TH,FR it is the last weekday of the month.
+// Applied per month, so a yearly rule is covered when it names one month.
+function matchesSetPos(rule: Rule, dn: number, inSet: (x: number) => boolean): boolean {
+  const [y, m, d] = ymd(dn)
+  const first = dn - d + 1
+  const set: number[] = []
+  for (let x = first; x < first + daysInMonth(y, m); x++) if (inSet(x)) set.push(x)
+  return rule.bySetPos.some(p => set[p > 0 ? p - 1 : set.length + p] === dn)
+}
+
 // Does a repeating event starting on `start` (a day number) recur on `dn`?
 function recursOn(rule: Rule, start: number, dn: number): boolean {
+  if (rule.bySetPos.length && (rule.freq === 'MONTHLY' || (rule.freq === 'YEARLY' && rule.byMonth.length === 1))) {
+    const plain = { ...rule, bySetPos: [] }
+    if (!recursOn(plain, start, dn)) return false
+    // Days before the start still count toward the month's set positions.
+    return matchesSetPos(rule, dn, x => recursOn(plain, Math.min(start, x), x))
+  }
   if (dn < start) return false
   const [sy, sm, sd] = ymd(start)
   const [y, m] = ymd(dn)

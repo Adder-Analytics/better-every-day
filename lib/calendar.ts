@@ -10,7 +10,7 @@
 // a 9 AM task lands at 9 AM on whatever device opens it, matching how the app
 // treats a time of day. Each event carries a display alarm at its start.
 
-import type { Task } from './planner'
+import { type Task, isDueOn, weekdayOf } from './planner'
 import { extractTags, stripTags } from './tags'
 
 // RFC 5545 text escaping: backslash, semicolon, comma, and newlines are special
@@ -77,10 +77,87 @@ function foldLine(line: string): string {
   return out + (out ? '\r\n ' : '') + seg
 }
 
+// The calendar day after dateStr (YYYY-MM-DD), counted in UTC as plain date
+// arithmetic so no local offset moves it.
+function nextDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+}
+
+const RRULE_DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+
+// A routine's repeat as an RFC 5545 RRULE, for an event that starts on one of
+// its due days. Mirrors isDueOn: a monthly or yearly date past the 28th falls
+// to the month's last day in short months (BYSETPOS=-1 over the candidate
+// days), "every N days" counts from a due day, and a planned end becomes UNTIL.
+// Null for a one-off, a paused routine, and the two cadences with no fixed
+// days ("3 times a week", "3 days after done"), which a calendar can't repeat.
+export function calendarRule(t: Task): string | null {
+  if (!t.repeat || t.pausedSince) return null
+  const [, am, ad] = t.createdDate.split('-').map(Number)
+  const clampDays = (d: number) => Array.from({ length: d - 27 }, (_, i) => 28 + i).join(',')
+  let rule: string
+  switch (t.repeat) {
+    case 'daily': rule = 'FREQ=DAILY'; break
+    case 'weekdays': rule = 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'; break
+    case 'weekly': rule = `FREQ=WEEKLY;BYDAY=${RRULE_DAYS[weekdayOf(t.createdDate)]}`; break
+    case 'days': {
+      const days = [...new Set(t.repeatDays ?? [])].filter(d => d >= 0 && d <= 6).sort()
+      if (days.length === 0) return null
+      rule = `FREQ=WEEKLY;BYDAY=${days.map(d => RRULE_DAYS[d]).join(',')}`
+      break
+    }
+    case 'monthly':
+      if (t.repeatNth != null) rule = `FREQ=MONTHLY;BYDAY=${t.repeatNth}${RRULE_DAYS[weekdayOf(t.createdDate)]}`
+      else if (ad === 31) rule = 'FREQ=MONTHLY;BYMONTHDAY=-1'
+      else rule = ad > 28 ? `FREQ=MONTHLY;BYMONTHDAY=${clampDays(ad)};BYSETPOS=-1` : `FREQ=MONTHLY;BYMONTHDAY=${ad}`
+      break
+    case 'yearly':
+      rule = ad > 28
+        ? `FREQ=YEARLY;BYMONTH=${am};BYMONTHDAY=${clampDays(ad)};BYSETPOS=-1`
+        : `FREQ=YEARLY;BYMONTH=${am};BYMONTHDAY=${ad}`
+      break
+    case 'interval': rule = `FREQ=DAILY;INTERVAL=${Math.max(2, Math.round(t.repeatEvery ?? 2))}`; break
+    default: return null
+  }
+  if (t.repeatUntil) rule += `;UNTIL=${t.repeatUntil.replace(/-/g, '')}T235959`
+  return rule
+}
+
+// The day a single task's calendar event starts on, or null when it can't go
+// on a calendar: no time of day, finished, on Someday, or a routine with no
+// repeat a calendar can follow (see calendarRule) or no due day left. A one-off
+// sits on its own day, or today if it was carried over; a routine starts on
+// its next due day from today.
+export function calendarStart(t: Task, today: string): string | null {
+  if (t.timeMin == null || t.done || t.someday) return null
+  if (!t.repeat) return t.createdDate > today ? t.createdDate : today
+  if (!calendarRule(t)) return null
+  let d = t.createdDate > today ? t.createdDate : today
+  for (let i = 0; i < 400; i++, d = nextDay(d)) {
+    if (isDueOn(t, d)) return d
+  }
+  return null
+}
+
 // Build the iCalendar document for the given tasks placed on `dateStr`. Untimed
 // tasks are skipped. `now` is injected so the caller owns the clock. Returns the
 // full VCALENDAR text (CRLF-terminated) ready to hand to a download.
 export function tasksToICS(tasks: Task[], dateStr: string, now: Date = new Date()): string {
+  return buildICS(tasks.map(t => ({ task: t, date: dateStr })), now)
+}
+
+// One task as its own calendar file, starting on calendarStart's day. A routine
+// repeats in the calendar on the same days it's due here.
+export function taskToICS(t: Task, today: string, now: Date = new Date()): string | null {
+  const date = calendarStart(t, today)
+  return date ? buildICS([{ task: t, date }], now) : null
+}
+
+// Each task placed on its date. A routine due on that date carries its repeat
+// rule and an id that stays the same across exports, so a calendar that
+// already has it can match it instead of adding a second series.
+function buildICS(items: { task: Task; date: string }[], now: Date): string {
   const dtstamp = utcStamp(now)
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -90,16 +167,18 @@ export function tasksToICS(tasks: Task[], dateStr: string, now: Date = new Date(
     'METHOD:PUBLISH',
   ]
 
-  for (const t of tasks) {
+  for (const { task: t, date: dateStr } of items) {
     if (t.timeMin == null) continue
+    const rule = t.repeat && isDueOn(t, dateStr) ? calendarRule(t) : null
     const len = t.estimateMin && t.estimateMin > 0 ? t.estimateMin : DEFAULT_EVENT_MIN
     const title = stripTags(t.text) || t.text.trim()
     const tags = extractTags(t.text)
     lines.push('BEGIN:VEVENT')
-    lines.push(`UID:${t.id}-${dateStr}@better-every-day`)
+    lines.push(rule ? `UID:${t.id}@better-every-day` : `UID:${t.id}-${dateStr}@better-every-day`)
     lines.push(`DTSTAMP:${dtstamp}`)
     lines.push(`DTSTART:${floatingStamp(dateStr, t.timeMin)}`)
     lines.push(`DTEND:${floatingStamp(dateStr, t.timeMin + len)}`)
+    if (rule) lines.push(`RRULE:${rule}`)
     lines.push(`SUMMARY:${escapeText(title)}`)
     if (t.note) lines.push(`DESCRIPTION:${escapeText(t.note)}`)
     if (tags.length) lines.push(`CATEGORIES:${tags.map(escapeText).join(',')}`)
@@ -119,4 +198,30 @@ export function tasksToICS(tasks: Task[], dateStr: string, now: Date = new Date(
 
 export function icsFilename(date: string): string {
   return `better-every-day-${date}.ics`
+}
+
+// A file name from a task's title: "Call dentist" becomes call-dentist.ics.
+export function taskIcsFilename(t: Task): string {
+  const slug = (stripTags(t.text) || t.text)
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '')
+  return `${slug || 'task'}.ics`
+}
+
+// Hand a calendar file to the browser as a download. On a phone, opening it
+// offers to add the event to the calendar app.
+export function downloadICS(text: string, filename: string): void {
+  const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
