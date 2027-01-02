@@ -7,7 +7,7 @@ import { type Task, type RepeatRule, type Subtask, loadPlanner, savePlanner, new
 import { useHour12, isHour12, timeFormatStore } from '@/lib/timeformat'
 import { useWeekStart, weekStartStore } from '@/lib/weekstart'
 import { type FocusLog, loadFocusLog, addFocusSeconds, focusSeconds, daySeconds, formatFocus } from '@/lib/focuslog'
-import { tasksToICS, icsFilename } from '@/lib/calendar'
+import { tasksToICS, icsFilename, downloadICS } from '@/lib/calendar'
 import DayPrintSheet from '@/components/DayPrintSheet'
 import DayMenu, { type DayMenuItem } from '@/components/DayMenu'
 import { type Theme, themeStore } from '@/lib/theme'
@@ -1827,15 +1827,7 @@ export default function Planner() {
   const downloadTodayCalendar = () => {
     const events = todayActive.filter(t => t.timeMin != null)
     if (events.length === 0) return
-    const blob = new Blob([tasksToICS(events, today, new Date())], { type: 'text/calendar;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = icsFilename(today)
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
+    downloadICS(tasksToICS(events, today, new Date()), icsFilename(today))
   }
   // The other direction: bring events in from a calendar file — a meeting
   // invite from an email, or a calendar exported from Google, Apple or Outlook.

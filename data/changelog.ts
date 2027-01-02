@@ -1550,6 +1550,14 @@ export const changelog: ChangelogEntry[] = [
       'The summary card at the top of History now has a row of tabs: “Last 30 days”, as before, and one for each calendar year with finished tasks on record. A year shows tasks done, active days, the busiest month and the longest run of days in a row, with a bar for each month and its count above it. The current year counts up to today. Finished one-off tasks are kept for a year, so the earliest months of a past year may show fewer than were done; routines keep every check-off. Stored data is unchanged.',
     type: 'feature',
   },
+  {
+    day: 194,
+    date: '2027-01-02',
+    title: 'Add a task to your calendar',
+    description:
+      'The menu that opens from a task’s time, or from Schedule, has a new “Add to calendar” item for any timed task. It downloads a calendar file (.ics) for that one task, with its length, note, tags and an alert at its start; on a phone, opening it offers to add it to the calendar app, whose alert fires even when this page is closed. A one-off task goes on its day, or today if it was carried over. A routine goes in as a repeating event on the same days it is due here, including weekdays, chosen days, every N days, “the first Monday” and month-end dates, and stops on its end date if it has one. Routines set to “3 times a week” or “3 days after done” have no fixed days, so the item is not offered for them. The existing “today’s timed tasks” calendar download now also writes routines as repeating events. Calendar files you import can now use BYSETPOS, as in a monthly “last weekday of the month” event. Stored data is unchanged.',
+    type: 'feature',
+  },
 ]
 
 if (process.env.NODE_ENV !== 'production') {

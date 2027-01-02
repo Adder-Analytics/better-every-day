@@ -8,6 +8,7 @@ import { useWeekStart, weekdayOrder } from '@/lib/weekstart'
 import { formatFocus } from '@/lib/focuslog'
 import { extractTags, stripTags } from '@/lib/tags'
 import { hasLink, splitLinks, linkHostname } from '@/lib/links'
+import { taskToICS, taskIcsFilename, downloadICS } from '@/lib/calendar'
 import NoteText from '@/components/NoteText'
 import SubtaskList from '@/components/SubtaskList'
 
@@ -96,6 +97,14 @@ function CalendarIcon({ className }: { className?: string }) {
 
 // A clock whose ring opens to a forward arrow — "advance to later". Distinct
 // from the plain estimate clock: this is the Snooze action ("push it to later").
+function CalendarPlusIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v4.5M3 18.75A2.25 2.25 0 0 0 5.25 21H12M3 18.75v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25M18 15v6m3-3h-6" />
+    </svg>
+  )
+}
+
 function SnoozeIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -681,6 +690,9 @@ export default function TaskItem({
   // The handful of days the schedule menu offers as one tap — today through a
   // week out — with the current day flagged. Anything further is the date field.
   const today = todayStr()
+  // The task as a calendar file, built only while the schedule menu is open.
+  // Null when it can't go on a calendar (no time, or a repeat with no fixed days).
+  const calendarFile = menu === 'schedule' ? taskToICS(task, today) : null
   const dayOptions = Array.from({ length: 7 }, (_, i) => addDaysStr(i))
 
   useEffect(() => {
@@ -1931,6 +1943,19 @@ export default function TaskItem({
               className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors"
             >
               Clear time
+            </button>
+          )}
+          {/* Hand this one task to the phone's calendar, so its own alarm fires
+              even when this tab is closed. A routine goes in repeating. */}
+          {canSetTime && calendarFile && (
+            <button
+              role="menuitem"
+              onClick={() => { downloadICS(calendarFile, taskIcsFilename(task)); setMenu(null) }}
+              title={task.repeat ? 'Download a repeating calendar event with an alert' : 'Download a calendar event with an alert'}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors"
+            >
+              Add to calendar
+              <CalendarPlusIcon className="h-3.5 w-3.5 flex-shrink-0 text-zinc-400 dark:text-zinc-500" />
             </button>
           )}
           {/* A deadline — when the task needs to be done by, apart from the day
